@@ -23,6 +23,20 @@ function Get-LanAddresses {
     Where-Object { $_ -notlike "127.*" -and $_ -notlike "169.254.*" }
 }
 
+# De lijn naar je telefoon (feature 153): versleutelde berichten die hier alleen langskomen, lezen kan deze server ze niet (core/line.js).
+# up_ = van de telefoon, down_ = naar de telefoon, line_ = deze telefoon praat met ons. Een bestand per bericht; na een minuut is het weg.
+function Clear-Lines {
+  foreach ($k in @(@("up_*", 60), @("down_*", 60), @("line_*", 120))) {
+    $old = (Get-Date).AddSeconds(-$k[1])
+    Get-ChildItem $sigDir -Filter $k[0] | Where-Object { $_.LastWriteTime -lt $old } | Remove-Item -Force -ErrorAction SilentlyContinue
+  }
+}
+function Write-LineFile($name, $text) {
+  # eerst een tijdelijk bestand, dan hernoemen: de lezer ziet nooit een half bericht
+  $f = Join-Path $sigDir $name; $tmp = "$f.$([Guid]::NewGuid().ToString('N').Substring(0, 6)).tmp"
+  [IO.File]::WriteAllText($tmp, $text); if (Test-Path $f) { Remove-Item $f -Force }; [IO.File]::Move($tmp, $f)
+}
+
 # geeft @{ status; type; body } terug, of $null als het pad niet bij de signalering hoort
 # $local: verzoek van The Machine zelf (mag code en adressen zien, en aanbiedingen ophalen)
 function Invoke-Signal($method, $path, $query, $body, $local) {
@@ -73,6 +87,54 @@ function Invoke-Signal($method, $path, $query, $body, $local) {
       if (-not $id -or -not (Test-Path $f)) { return @{ status = 204; type = $json; body = '' } }
       $t = [IO.File]::ReadAllText($f); Remove-Item $f
       return @{ status = 200; type = $json; body = $t }
+    }
+    "POST signal/up" {
+      # koppelcode.nummer.bericht; de code staat in de tekst en niet in het adres, want adressen komen in verbindingen.log
+      if (-not $id -or -not ($body -match '^(\d{4,8})\.((\d{1,15})\.[A-Za-z0-9+/=]+)\z')) { return @{ status = 400; type = $json; body = '{"error":"bad message"}' } }
+      if ($matches[1] -ne $camCode) { return @{ status = 403; type = $json; body = '{"error":"code"}' } }
+      $text = $matches[2]; $n = [long]$matches[3]
+      Clear-Lines
+      if (@(Get-ChildItem $sigDir -Filter "up_*.txt").Count -ge 60) { return @{ status = 503; type = $json; body = '{"error":"full"}' } }
+      Write-LineFile ("up_{0:D19}_{1:D15}_{2}.txt" -f [DateTime]::UtcNow.Ticks, $n, $id) $text
+      # met de tijd erin: van een bestand dat leeg blijft werkt Windows de tijd misschien niet bij, en dan gaat een lijn die al lang openstaat ineens dicht
+      [IO.File]::WriteAllText((Join-Path $sigDir "line_$id.txt"), "$([DateTime]::UtcNow.Ticks)")
+      return @{ status = 200; type = $json; body = '{"ok":true}' }
+    }
+    "GET signal/ups" {
+      if (-not $local) { return @{ status = 403; type = $json; body = '[]' } }
+      # is een bestand net bezet, dan gaat dat met de rest de volgende keer mee: wat al gelezen is mag niet wegraken. Ouder dan een minuut (de pagina was dicht) telt niet meer
+      $old = (Get-Date).AddSeconds(-60); $list = @()
+      foreach ($f in @(Get-ChildItem $sigDir -Filter "up_*.txt" | Sort-Object Name)) {
+        try { if ($f.LastWriteTime -ge $old) { $t = [IO.File]::ReadAllText($f.FullName); $list += '{"id":"' + $f.BaseName.Split("_")[3] + '","m":"' + $t + '"}' } } catch { break }
+        Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue
+      }
+      return @{ status = 200; type = $json; body = "[" + ($list -join ",") + "]" }
+    }
+    "POST signal/down" {
+      if (-not $local) { return @{ status = 403; type = $json; body = '{}' } }
+      if (-not $id -or -not ($body -match '^(\d{1,15})\.[A-Za-z0-9+/=]+\z')) { return @{ status = 400; type = $json; body = '{"error":"bad message"}' } }
+      Clear-Lines
+      Write-LineFile ("down_{0}_{1:D15}.txt" -f $id, [long]$matches[1]) $body
+      return @{ status = 200; type = $json; body = '{"ok":true}' }
+    }
+    "GET signal/down" {
+      # ok = tot en met welk nummer de telefoon alles heeft. Wat hij niet bevestigt blijft liggen: gaat een antwoord onderweg verloren, dan komt het nog een keer
+      if (-not $id) { return @{ status = 400; type = $json; body = '[]' } }
+      $mark = Get-Item (Join-Path $sigDir "line_$id.txt") -ErrorAction SilentlyContinue
+      if (-not $local -and (-not $mark -or $mark.LastWriteTime -lt (Get-Date).AddSeconds(-120))) { return @{ status = 403; type = $json; body = '[]' } }
+      $ok = 0; if ("$($query["ok"])" -match '^\d{1,15}\z') { $ok = [long]$query["ok"] }
+      $until = (Get-Date).AddSeconds($(if ($local) { 0 } else { 10 }))
+      while ($true) {
+        $list = @(); $size = 0
+        foreach ($f in @(Get-ChildItem $sigDir -Filter "down_${id}_*.txt" | Sort-Object Name)) {
+          if ([long]$f.BaseName.Split("_")[2] -le $ok) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue; continue }
+          try { $t = [IO.File]::ReadAllText($f.FullName) } catch { break }
+          if ($list.Count -and $size + $t.Length -gt 600000) { break }
+          $list += '"' + $t + '"'; $size += $t.Length
+        }
+        if ($list.Count -or (Get-Date) -ge $until) { return @{ status = 200; type = $json; body = "[" + ($list -join ",") + "]" } }
+        Start-Sleep -Milliseconds 150
+      }
     }
   }
   if ($path -like "signal/*") { return @{ status = 404; type = $json; body = '{}' } }

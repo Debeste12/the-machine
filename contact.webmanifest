@@ -1,0 +1,9 @@
+{
+  "name": "The Machine",
+  "short_name": "The Machine",
+  "description": "She contacts you when something happens while you are away.",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [{ "src": "contact-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

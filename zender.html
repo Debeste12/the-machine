@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -31,6 +31,12 @@
   #scanUi { position: absolute; left: 10px; right: 10px; top: 44px; background: rgba(0,0,0,.75); border: 1px solid var(--yellow); color: var(--yellow); padding: 8px; font-size: 13px; letter-spacing: .12em; text-align: center; }
   #scanUi.ok { color: var(--green); border-color: var(--green); } #scanUi.err { color: var(--red); border-color: var(--red); }
   #scan { color: var(--yellow); border-color: var(--yellow); }
+  /* afstandsbediening */
+  #rc { overflow: auto; -webkit-overflow-scrolling: touch; padding-bottom: 10px; } #rc[hidden] { display: none; } body.rconly #view, body.rconly #f { display: none; } body.rconly #rc { flex: 1; } body.rc:not(.rconly) #f label { display: none; }
+  body.rc:not(.rconly) #rc { max-height: 46%; } body.rc:not(.rconly) #rcB, body.rc:not(.rconly) #rcX { display: none !important; }
+  #rcS { font-size: 18px; line-height: 1.4; margin: 12px 0; } #rcS small { display: block; color: var(--grey); font-size: 13px; } #rcC { font-size: 44px; letter-spacing: .3em; color: var(--yellow); margin: 10px 0; }
+  #rcG { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #rcG button { grid-column: auto; padding: 14px 6px; letter-spacing: .1em; } #rcT { width: 100%; margin: 10px 0 8px; } #rcG .w { grid-column: 1 / -1; color: var(--red); border-color: var(--red); }
+  #rcO { margin: 12px 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; } #rcO img { width: 100%; border: 1px solid var(--green-dim); display: block; } #rcA div { color: var(--red); font-size: 14px; line-height: 1.5; border-top: 1px solid #300; padding: 6px 0; }
 </style>
 </head>
 <body>
@@ -43,17 +49,39 @@
   <div id="scanUi" hidden></div>
 </div>
 <form id="f">
-  <label>NAAM<input id="name" maxlength="16" value="" placeholder="JOUW NAAM" autocomplete="off"></label>
-  <label>KOPPELCODE<input id="code" inputmode="numeric" maxlength="6" autocomplete="off"></label>
-  <label>CAMERA<select id="facing"><option value="environment">ACHTER</option><option value="user">VOOR</option></select></label>
-  <label>KWALITEIT<select id="q"><option value="480">480p</option><option value="720" selected>720p</option></select></label>
+  <label><span data-nl="NAAM">NAME</span><input id="name" maxlength="16" value="" placeholder="YOUR NAME" data-nl="JOUW NAAM" autocomplete="off"></label>
+  <label><span data-nl="KOPPELCODE">PAIRING CODE</span><input id="code" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <label><span>CAMERA</span><select id="facing"><option value="environment" data-nl="ACHTER">BACK</option><option value="user" data-nl="VOOR">FRONT</option></select></label>
+  <label><span data-nl="KWALITEIT">QUALITY</span><select id="q"><option value="480">480p</option><option value="720" selected>720p</option></select></label>
   <button id="go" type="submit">START CAMERA</button>
-  <button id="scan" type="button" hidden>SCAN OMGEVING</button>
+  <button id="scan" type="button" hidden>SCAN ROOM</button>
+  <button id="rcB" type="button" data-nl="AFSTANDSBEDIENING (ZONDER CAMERA)">REMOTE (WITHOUT CAMERA)</button>
 </form>
+<div id="rc" hidden>
+  <div id="rcS"></div>
+  <div id="rcP" hidden><div id="rcC"></div><div><span data-nl="Typ op de laptop:">Type on the laptop:</span> <b id="rcK"></b></div></div>
+  <div id="rcM" hidden>
+    <div id="rcA"></div>
+    <input id="rcT" maxlength="200" placeholder="QUESTION OR MESSAGE" data-nl="VRAAG OF BERICHT" autocomplete="off">
+    <div id="rcG">
+      <button type="button" data-d="ask" data-nl="VRAAG">ASK</button><button type="button" data-d="say" data-nl="OP HET SCHERM">ON THE SCREEN</button>
+      <button type="button" data-d="look" data-nl="FOTO VAN BUREAU">PICTURE OF DESK</button><button type="button" id="rcW" data-d="standby">STANDBY</button>
+      <button type="button" class="w" data-d="cover" data-nl="DEK HET SCHERM AF">COVER THE SCREEN</button>
+    </div>
+    <div id="rcO"></div>
+  </div>
+  <button type="button" id="rcX" style="width:100%;margin-top:8px">STOP</button>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+// de taal van The Machine: Engels, tot ze over de verbinding iets anders zegt (/lang, zie ui/remote.js). Dat onthoudt deze telefoon. data-nl = dezelfde tekst in de andere taal
+let NL = false; const y = (en, nl) => NL ? nl : en;
+function tongue(nl) {
+  if (nl === NL) return; NL = nl; store.set("cam.nl", nl ? "1" : ""); document.documentElement.lang = nl ? "nl" : "en"; $("scan").textContent = scanOn ? "STOP SCAN" : y("SCAN ROOM", "SCAN OMGEVING"); if (rcLast) rcGot({ st: rcLast });
+  for (const e of document.querySelectorAll("[data-nl]")) { const k = e.placeholder ? "placeholder" : "textContent", t = e[k]; e[k] = e.dataset.nl; e.dataset.nl = t; }
+}
 { const n = store.get("cam.name", ""); $("name").value = n.trim().toUpperCase() === "IPHONE" ? "" : n; }
 if (!$("name").value) $("name").focus();
 $("code").value = store.get("cam.code", "");
@@ -61,7 +89,7 @@ $("facing").value = store.get("cam.facing", "environment");
 $("q").value = store.get("cam.q", "720");
 
 let pc = null, stream = null, meta = null, run = 0, wake = null;
-const state = (t, c) => { $("state").textContent = t; $("state").className = c; };
+const state = (t, c) => { $("state").textContent = t; $("state").className = c; if (rcOnly && !/^LIVE/.test(t)) rcSay(t); };
 const camName = () => $("name").value.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 16);
 const tagName = () => "CAM_" + camName();
 
@@ -81,43 +109,45 @@ function stop() {
   if (wake) wake.release().catch(() => {}); wake = null;
   $("go").textContent = "START CAMERA"; $("go").classList.remove("stop");
   state("OFFLINE", "warn");
+  $("rc").hidden = true; document.body.classList.remove("rc", "rconly"); rcOk = false;
 }
 
-async function start() {
-  if (!camName()) { state("VUL EERST EEN NAAM IN", "warn"); $("name").focus(); return; }
+async function start(only) {
+  if (!camName()) { state(y("FILL IN A NAME FIRST", "VUL EERST EEN NAAM IN"), "warn"); $("name").focus(); return; }
   const my = ++run;
-  if (!navigator.mediaDevices) { state("GEEN CAMERA-TOEGANG (GEEN HTTPS?)", "err"); return; }
+  rcOnly = only === true; document.body.classList.toggle("rconly", rcOnly);
+  if (!rcOnly && !navigator.mediaDevices) { state(y("NO CAMERA ACCESS (NO HTTPS?)", "GEEN CAMERA-TOEGANG (GEEN HTTPS?)"), "err"); return; }
   store.set("cam.name", $("name").value); store.set("cam.code", $("code").value);
   store.set("cam.facing", $("facing").value); store.set("cam.q", $("q").value);
   $("tag").textContent = tagName();
-  compassAsk();                                   // nog binnen de klik: iPhone vraagt hier om de bewegingssensor
+  if (!rcOnly) compassAsk();                                   // nog binnen de klik: iPhone vraagt hier om de bewegingssensor
   $("go").textContent = "STOP"; $("go").classList.add("stop");
-  try { stream = await getCam(); } catch (e) { state("CAMERA GEWEIGERD", "err"); return; }
+  if (rcOnly) { $("rc").hidden = false; rcSay(y("CONNECTING...", "VERBINDEN...")); } else try { stream = await getCam(); } catch (e) { state(y("CAMERA REFUSED", "CAMERA GEWEIGERD"), "err"); return; }
   try { wake = await navigator.wakeLock.request("screen"); } catch {}   // scherm aan laten, anders stopt iOS de camera
 
   while (my === run) {
-    state("VERBINDEN...", "warn");
+    state(y("CONNECTING...", "VERBINDEN..."), "warn");
     const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
     // STUN: alleen nodig buiten het thuisnetwerk, om het publieke adres te vinden (er gaat geen beeld langs)
     pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    if (stream) stream.getTracks().forEach(t => pc.addTrack(t, stream));
     meta = pc.createDataChannel("meta");
-    meta.onopen = () => sendMeta();
-    meta.onmessage = m => { try { const d = JSON.parse(m.data); if (Array.isArray(d.overlay)) onOverlay(d); if (d.scan) onScanMsg(d.scan); } catch {} };
+    meta.onopen = () => { sendMeta(); rcSend({ hello: store.get("rc.token", "") }); };
+    meta.onmessage = m => { try { const d = JSON.parse(m.data); if ("nl" in d) tongue(!!d.nl); if (d.rc) { rcGot(d.rc); return; } if (Array.isArray(d.overlay)) onOverlay(d); if (d.scan) onScanMsg(d.scan); } catch {} };
     // "disconnected" is vaak maar even (wifi hapert): 6 seconden de kans geven om zich te herstellen
     const myPc = pc;
     const done = new Promise(r => myPc.onconnectionstatechange = () => {
       const s = myPc.connectionState;
       if (s === "failed" || s === "closed") r();
-      else if (s === "disconnected") { state("VERBINDING HAPERT...", "warn"); setTimeout(() => { if (myPc.connectionState !== "connected") r(); }, 6000); }
+      else if (s === "disconnected") { state(y("CONNECTION UNSTABLE...", "VERBINDING HAPERT..."), "warn"); setTimeout(() => { if (myPc.connectionState !== "connected") r(); }, 6000); }
     });
     await pc.setLocalDescription(await pc.createOffer());
     await iceDone(pc);
     const r = await fetch("signal/offer", { method: "POST", body: JSON.stringify({ id, code: $("code").value.trim(), name: camName(), facing: $("facing").value, sdp: pc.localDescription.sdp }) }).catch(() => null);
     if (!r || r.status === 403 || r.status === 429) {
       pc.close();
-      if (!r) { state("SERVER NIET BEREIKBAAR", "err"); await sleep(3000); continue; }
-      stop(); state(r.status === 429 ? "TE VAAK FOUT // WACHT 10 MIN" : "VERKEERDE KOPPELCODE", "err"); return;
+      if (!r) { state(y("SERVER UNREACHABLE", "SERVER NIET BEREIKBAAR"), "err"); await sleep(3000); continue; }
+      stop(); state(r.status === 429 ? y("TOO MANY WRONG CODES // WAIT 10 MIN", "TE VAAK FOUT // WACHT 10 MIN") : y("WRONG PAIRING CODE", "VERKEERDE KOPPELCODE"), "err"); return;
     }
     // wachten op het antwoord van The Machine (die kijkt elke 2 seconden)
     let answer = null;
@@ -127,15 +157,15 @@ async function start() {
       if (a && a.status === 200) answer = await a.json();
     }
     if (my !== run) return;
-    if (!answer) { state("THE MACHINE REAGEERT NIET", "err"); pc.close(); await sleep(2000); continue; }
+    if (!answer) { state(y("THE MACHINE DOES NOT ANSWER", "THE MACHINE REAGEERT NIET"), "err"); pc.close(); await sleep(2000); continue; }
     await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
     pc.onconnectionstatechange();
-    const live = setInterval(() => { if (pc?.connectionState === "connected") { state("LIVE // CONNECTED", "ok live"); $("scan").hidden = false; } }, 500);
+    const live = setInterval(() => { if (pc?.connectionState === "connected") { state("LIVE // CONNECTED", "ok live"); $("scan").hidden = rcOnly; } }, 500);
     await done;
     clearInterval(live);
     if (my !== run) return;
     if (pc) pc.close();
-    state("VERBINDING VERLOREN", "err");
+    state(y("CONNECTION LOST", "VERBINDING VERLOREN"), "err");
     await sleep(2000);
   }
 }
@@ -197,6 +227,24 @@ function drawOverlay() {
     (boxStyle === "classic" ? classicBox : seriesBox)(d.cx - s / 2, d.cy - s / 2, s, type, b.t || "", b.n, k, fade);
   }
 }
+// AFSTANDSBEDIENING: over dezelfde versleutelde verbinding. De laptop beslist of deze telefoon iets mag (/remote allow <code>).
+var rcOnly = false, rcOk = false, rcCode = "", rcLast = null;      // var: al nodig voordat dit stuk van de pagina geladen is. rcLast = de laatste stand, voor als de taal omgaat
+function rcSend(m) { if (meta && meta.readyState === "open") meta.send(JSON.stringify({ rc: m })); }
+function rcSay(t, small) { $("rcS").textContent = t; if (small) { const s = document.createElement("small"); s.textContent = small; $("rcS").append(s); } }
+function rcAsk() { if (!rcCode) rcCode = String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000); $("rcP").hidden = false; $("rcM").hidden = true; $("rcC").textContent = rcCode; $("rcK").textContent = "/remote allow " + rcCode; rcSay(y("THIS PHONE IS NOT APPROVED YET", "DEZE TELEFOON IS NOG NIET GOEDGEKEURD")); rcSend({ pair: rcCode }); }
+function rcOut(text, img) { const o = $("rcO"); o.replaceChildren(); if (text) { const d = document.createElement("div"); d.textContent = text; o.append(d); } if (img && /^data:image\/jpeg;base64,/.test(img)) { const i = new Image(); i.src = img; o.append(i); } }
+function rcGot(m) {
+  if (m.token) { store.set("rc.token", m.token); rcCode = ""; }
+  if (m.ok === true) { rcOk = true; document.body.classList.add("rc"); $("rc").hidden = false; $("rcP").hidden = true; $("rcM").hidden = false; }
+  if (m.ok === false) { const had = rcOk; rcOk = false; rcLast = null; $("rcM").hidden = true; document.body.classList.remove("rc"); if (rcOnly) rcAsk(); else if (had) $("rc").hidden = true; }
+  if (m.st) { const s = rcLast = m.st, l = s.who.concat(s.unknown ? [s.unknown + y(" UNKNOWN", " ONBEKEND")] : []); rcSay(l.length ? l.join(", ") : y("NOBODY IN VIEW", "NIEMAND IN BEELD"), s.mode + (s.cover ? y(" // SCREEN COVERED", " // SCHERM AFGEDEKT") : "")); $("rcW").dataset.d = s.mode === "STANDBY" ? "wake" : "standby"; $("rcW").textContent = s.mode === "STANDBY" ? y("WATCH AGAIN", "WEER KIJKEN") : "STANDBY"; }
+  if (m.text || m.img) rcOut(m.text, m.img);
+  if (m.al) { const d = document.createElement("div"), t = new Date(m.al.t); d.textContent = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0") + " " + m.al.text; $("rcA").prepend(d); while ($("rcA").children.length > 5) $("rcA").lastChild.remove(); if (navigator.vibrate) navigator.vibrate(200); }
+}
+$("rcB").onclick = () => { if (stream) stop(); start(true); };
+$("rcX").onclick = () => stop();
+$("rcG").onclick = e => { const d = e.target.dataset.d; if (!d) return; const t = $("rcT").value.trim(); if ((d === "ask" || d === "say") && !t) { $("rcT").focus(); return; } rcSend({ do: d, text: t }); if (d === "ask" || d === "say") $("rcT").value = ""; rcOut("..."); };
+$("rcT").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("rcG").querySelector("[data-d=ask]").click(); } };
 const easeOut = x => 1 - Math.pow(1 - x, 3);
 
 function label(text, cx, y, font, color) { ctx.font = font; ctx.textAlign = "center"; ctx.fillStyle = color; ctx.fillText(text, cx, y); }
@@ -264,7 +312,7 @@ $("facing").onchange = $("q").onchange = async () => {
   if (!stream || !pc) return;
   store.set("cam.facing", $("facing").value); store.set("cam.q", $("q").value);
   stream.getTracks().forEach(t => t.stop());
-  try { stream = await getCam(); } catch { state("CAMERA GEWEIGERD", "err"); return; }
+  try { stream = await getCam(); } catch { state(y("CAMERA REFUSED", "CAMERA GEWEIGERD"), "err"); return; }
   const sender = pc.getSenders().find(s => s.track === null || s.track.kind === "video");
   if (sender) await sender.replaceTrack(stream.getVideoTracks()[0]);
   sendMeta();
@@ -291,34 +339,34 @@ function onTurn(e) {
   try { meta.send(JSON.stringify({ h: +h.toFixed(1) })); } catch {}
 }
 async function scanStart() {
-  if (!meta || meta.readyState !== "open") { scanUi("EERST VERBINDEN MET THE MACHINE", "err"); return; }
+  if (!meta || meta.readyState !== "open") { scanUi(y("CONNECT TO THE MACHINE FIRST", "EERST VERBINDEN MET THE MACHINE"), "err"); return; }
   if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {   // iPhone: één keer toestemming
     let ok = false; try { ok = await DeviceOrientationEvent.requestPermission() === "granted"; } catch {}
-    if (!ok) { scanUi("GEEN TOESTEMMING VOOR DE BEWEGINGSSENSOR", "err"); return; }
+    if (!ok) { scanUi(y("NO PERMISSION FOR THE MOTION SENSOR", "GEEN TOESTEMMING VOOR DE BEWEGINGSSENSOR"), "err"); return; }
   }
   scanOn = true; scanSeen = 0; scanLast = 0;
   meta.send(JSON.stringify({ scan: "start" }));
   addEventListener("deviceorientation", onTurn);
   $("scan").textContent = "STOP SCAN"; $("scan").classList.add("stop");
-  scanUi("BEGIN IN DE GEWONE KIJKRICHTING // DRAAI DAN LANGZAAM EEN RONDJE // 0/8", "warn");
-  setTimeout(() => { if (scanOn && !scanSeen) { scanStop(true); scanUi("GEEN BEWEGINGSSENSOR (OF TELEFOON PLAT) // HOUD HEM RECHTOP", "err"); } }, 3000);
+  scanUi(y("START FACING THE USUAL WAY // THEN TURN AROUND SLOWLY // 0/8", "BEGIN IN DE GEWONE KIJKRICHTING // DRAAI DAN LANGZAAM EEN RONDJE // 0/8"), "warn");
+  setTimeout(() => { if (scanOn && !scanSeen) { scanStop(true); scanUi(y("NO MOTION SENSOR (OR PHONE LYING FLAT) // HOLD IT UPRIGHT", "GEEN BEWEGINGSSENSOR (OF TELEFOON PLAT) // HOUD HEM RECHTOP"), "err"); } }, 3000);
 }
 function scanStop(send) {
   if (!scanOn) return;
   scanOn = false; removeEventListener("deviceorientation", onTurn);
   if (send && meta && meta.readyState === "open") meta.send(JSON.stringify({ scan: "stop" }));
-  $("scan").textContent = "SCAN OMGEVING"; $("scan").classList.remove("stop");
+  $("scan").textContent = y("SCAN ROOM", "SCAN OMGEVING"); $("scan").classList.remove("stop");
 }
 // wat The Machine terugmeldt over de scan
 function onScanMsg(s) {
-  if (s.ask) { $("scan").hidden = false; scanUi("THE MACHINE VRAAGT EEN OMGEVINGSSCAN // DRUK OP SCAN OMGEVING", "warn"); return; }
-  if (s.busy) { scanStop(false); scanUi("THE MACHINE IS NOG BEZIG MET DE VORIGE SCAN", "warn"); return; }
-  if (s.total && s.got != null) scanUi(`DRAAI LANGZAAM ROND // ${s.got}/${s.total}`, "warn");
-  if (s.done) { scanStop(false); scanUi("RONDJE KLAAR // ZET DE TELEFOON TERUG // AI KIJKT MEE", "ok"); }
-  if (s.looking) scanUi(`AI BEKIJKT BEELD ${s.looking}/${s.total}`, "ok");
-  if (s.analysed) { scanUi(`SCAN KLAAR // ${s.analysed} KANTEN OP DE KAART`, "ok"); setTimeout(() => { if (!scanOn) scanUi(""); }, 6000); }
-  if (s.cancelled) { scanStop(false); scanUi("SCAN AFGEBROKEN (TE WEINIG BEELDEN)", "warn"); setTimeout(() => { if (!scanOn) scanUi(""); }, 5000); }
-  if (s.failed) { scanStop(false); scanUi("SCAN MISLUKT // GEEN AI MET BEELD", "err"); setTimeout(() => { if (!scanOn) scanUi(""); }, 5000); }
+  if (s.ask) { $("scan").hidden = false; scanUi(y("THE MACHINE ASKS FOR A ROOM SCAN // PRESS SCAN ROOM", "THE MACHINE VRAAGT EEN OMGEVINGSSCAN // DRUK OP SCAN OMGEVING"), "warn"); return; }
+  if (s.busy) { scanStop(false); scanUi(y("THE MACHINE IS STILL BUSY WITH THE LAST SCAN", "THE MACHINE IS NOG BEZIG MET DE VORIGE SCAN"), "warn"); return; }
+  if (s.total && s.got != null) scanUi(`${y("TURN AROUND SLOWLY", "DRAAI LANGZAAM ROND")} // ${s.got}/${s.total}`, "warn");
+  if (s.done) { scanStop(false); scanUi(y("ALL THE WAY AROUND // PUT THE PHONE BACK // AI IS LOOKING", "RONDJE KLAAR // ZET DE TELEFOON TERUG // AI KIJKT MEE"), "ok"); }
+  if (s.looking) scanUi(`${y("AI LOOKS AT PICTURE", "AI BEKIJKT BEELD")} ${s.looking}/${s.total}`, "ok");
+  if (s.analysed) { scanUi(y(`SCAN DONE // ${s.analysed} SIDES ON THE MAP`, `SCAN KLAAR // ${s.analysed} KANTEN OP DE KAART`), "ok"); setTimeout(() => { if (!scanOn) scanUi(""); }, 6000); }
+  if (s.cancelled) { scanStop(false); scanUi(y("SCAN STOPPED (TOO FEW PICTURES)", "SCAN AFGEBROKEN (TE WEINIG BEELDEN)"), "warn"); setTimeout(() => { if (!scanOn) scanUi(""); }, 5000); }
+  if (s.failed) { scanStop(false); scanUi(y("SCAN FAILED // NO AI THAT CAN SEE", "SCAN MISLUKT // GEEN AI MET BEELD"), "err"); setTimeout(() => { if (!scanOn) scanUi(""); }, 5000); }
 }
 $("scan").onclick = () => scanOn ? scanStop(true) : scanStart();
 
@@ -346,6 +394,7 @@ function compassAsk() {
 setInterval(() => { if (compassH != null && meta && meta.readyState === "open") try { meta.send(JSON.stringify({ compass: +compassH.toFixed(1) })); } catch {} }, 2000);
 
 $("f").onsubmit = e => { e.preventDefault(); if (stream) stop(); else start(); };
+if (store.get("cam.nl", "")) tongue(true);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && stream && !wake) navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {}); });
 </script>
 </body>

@@ -34,3 +34,15 @@ desktop.ini
 
 # --- Testvideo's (Pexels-licentie: niet herverspreiden) ---
 testvideos/
+
+# --- Los gereedschap en testopnames, horen niet bij de app ---
+auto-layout/
+.playwright-mcp/
+
+# --- Extra vangnet: sleutels, instellingen en geheugenbestanden ---
+.env
+*.p12
+*.crt
+*.mp4
+state.json
+the-machine-memory-*.json

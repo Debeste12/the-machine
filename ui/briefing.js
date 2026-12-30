@@ -14,14 +14,18 @@
     return { now, people: ok, memory, sightings: sightings.filter(s => ids.has(s.pid)), links, cases: cases.filter(c => mayViewCase ? mayViewCase(role, c) : true),
       events: S.events.filter(e => UI.visible(e, role)), numbers: S.numbers.list.filter(n => ids.has(n.pid)), unknowns: S.unknowns,
       byId: UI.assess().byId, present: UI.presentIds(), level: { tl: S.tl, pct: Math.round(S.level * 100), reasons: amb ? amb.reasons : [] },
-      cams: feeds.map(f => f.tag) };
+      cams: [...feeds.map(f => f.tag), ...(HOOK("pubCams") || []).map(p => p.tag)] };
   }
   const name = p => pName(p);
   UI.world = world;
-  UI.factsFor = q => { try { return Q.facts(world(currentRole()), { question: q, name }); } catch (e) { console.error("CORE // facts", e); return ""; } };
+  // wie geen dossier mag openen (FRIENDLY, IRRELEVANT, een vreemde ...) hoort ook op een gewone vraag niet wie hier was of wat ze over een ander weet
+  const cleared = role => mayRun(role, "/dossier"), dark = () => !deskFeed() && UI.blind ? UI.blind() : "";      // dark: de camera is uit, dan ziet ze niet wie er zit
+  const closed = () => lang === "nl" ? `Je geheugen is dicht: wie nu met je praat heeft daar geen rechten voor. Vraagt die wie hier was, wanneer, of iets over een ander, antwoord dan alleen: ${dark() || "ACCESS DENIED"}.` : `Your surveillance memory is closed: the person talking to you has no clearance. If they ask who was here, when, or anything about somebody else, answer only: ${dark() || "ACCESS DENIED"}.`;
+  UI.factsFor = (q, role) => { role = role || currentRole(); if (!cleared(role)) return closed(); try { return Q.facts(world(role), { question: q, name }); } catch (e) { console.error("CORE // facts", e); return ""; } };
 
   // Ollama uit: antwoord rechtstreeks uit de feiten
   UI.offline = text => {
+    if (!cleared(currentRole())) { const t = dark(); if (t) print(t, "err"); return !!t; }
     const lines = Q.facts(world(currentRole()), { question: text, name }).split("\n").slice(1).filter(Boolean);
     print("AI CORE OFFLINE // ANSWERING FROM SURVEILLANCE MEMORY", "warn");
     for (const l of lines.slice(0, 14)) print(l.replace(/^- /, "").toUpperCase(), "machine");

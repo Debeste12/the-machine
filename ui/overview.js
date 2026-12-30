@@ -52,9 +52,11 @@
     for (const f of feeds) by[f.tag] = { known: [], unk: 0, live: true };
     for (const e of openSight.values()) if (now - e.e < SIGHT_GAP) { const p = personById(e.pid); if (!p) continue; (by[e.cam] = by[e.cam] || { known: [], unk: 0 }).known.push(ok.has(p.id) ? p : null); }
     for (const u of S.unknowns.slice(-60)) if (now - u.e < SIGHT_GAP) (by[u.cam] = by[u.cam] || { known: [], unk: 0 }).unk++;
+    for (const p of HOOK("pubCams") || []) by[p.tag] = { known: [], unk: 0, pub: p.who };
     const keys = Object.keys(by).sort();
     if (!keys.length) return none("NO CAMERA FEEDS");
     return keys.map(k => { const c = by[k], parts = c.known.map(p => p ? `<span style="color:${TYPES[p.type].color}">${E(pName(p))}</span>` : `<span style="color:var(--grey)">RESTRICTED</span>`);
+      if (c.pub) parts.push(`<span style="color:var(--grey)">${E(c.pub)}</span>`);
       if (c.unk) parts.push(`<span style="color:var(--grey)">${c.unk} UNKNOWN</span>`);
       return `<div class="row"><span>${E(k)}</span><span class="m">${parts.join(", ") || `<span style="color:#555">NO SUBJECTS</span>`}</span></div>`; }).join("");
   }
@@ -62,7 +64,7 @@
   function storageBytes() {
     if (Date.now() - bytesAt < 10000) return bytes;
     let n = 0;
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || "").length) * 2; } } catch {}
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (decoyActive && !k.startsWith("machine.sim.")) continue; n += (k.length + (localStorage.getItem(k) || "").length) * 2; } } catch {}
     bytesAt = Date.now(); bytes = n;
     return n;
   }
@@ -99,11 +101,12 @@
         <div class="pn"><div class="hd"><span>SUBJECTS OF INTEREST</span><button data-tab="SUBJECTS">ALL</button></div>
           ${top.map(({ p, a }) => `<div class="row p" data-pid="${p.id}" data-file="1" title="OPEN FILE"><span class="m" style="color:${TYPES[p.type].color}">${E(pName(p))}${present.has(p.id) ? ` <span class="live">●</span>` : ""}</span>
             <span class="v" style="color:${UI.levelColor(a.score >= a.risk ? a.level : a.riskLevel)}">${a.score >= a.risk ? `THREAT ${Math.round(a.score)}%` : `RISK ${Math.round(a.risk)}%`}</span></div>`).join("") || none(cPeople().length ? "NO SUBJECTS OF INTEREST" : "INSUFFICIENT DATA // NO REGISTERED SUBJECTS")}</div>
+        ${UI.outlookHtml ? UI.outlookHtml(role) : ""}
         <div class="pn w2"><div class="hd"><span>LATEST EVENTS</span><button data-tab="LOG">LOG</button></div>
           ${evs.map(e => `<div class="ev s${e.sev}"><span class="t">${E(shortStamp(e.ts))}</span><span class="c">${e.cat}</span><span class="m">${E(e.text)}</span></div>`).join("") || none("NO EVENTS YET")}</div>
         <div class="pn"><div class="hd"><span>SYSTEM</span><span>LIVE</span></div>
           ${sysRow("MODE", mode + (autoDefense ? " (AUTO)" : ""), mode === "DEFENSE" ? "var(--red)" : "")}
-          ${sysRow("CAMERAS", `${feeds.length} ONLINE`, feeds.length ? "var(--green)" : "var(--red)")}
+          ${sysRow("CAMERAS", `${feeds.length + (HOOK("pubCams") || []).length} ONLINE`, feeds.length ? "var(--green)" : "var(--red)")}
           ${sysRow("AI CORE", model ? model.toUpperCase() : "OFFLINE", model ? "var(--green)" : "var(--yellow)")}
           ${sysRow("PROFILES", `${people.length}`)}
           ${sysRow("EVENTS IN MEMORY", `${S.events.length}`)}
@@ -113,5 +116,5 @@
       </div>`;
     },
   };
-  UI.commands["/overview"] = async () => { openConsole("OVERVIEW", currentRole()); print(`CONSOLE // OVERVIEW   (F2 / Esc closes, 1-${C_TABS.length} = page)`, "ok"); };
+  UI.commands["/overview"] = async () => { openConsole("OVERVIEW", currentRole()); print(`CONSOLE // OVERVIEW   (F2 / Esc closes, PgUp/PgDn = page)`, "ok"); };
 })();

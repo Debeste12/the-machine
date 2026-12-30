@@ -41,12 +41,14 @@
       if (n.status !== "ACTIVE") continue;
       const a = (ctx.byId || {})[n.pid];
       if (!ppl.has(n.pid) || !a) { resolve(n, now, "PROFILE REMOVED"); out.resolved.push(n); continue; }
-      n.score = a.score; n.risk = a.risk; n.peak = Math.max(n.peak, a.score, a.risk); n.updatedAt = now;
-      if (Math.max(a.score, a.risk) < CLEAR) { if (n.belowSince == null) n.belowSince = now; } else n.belowSince = null;
+      n.score = a.score; n.risk = a.risk; n.updatedAt = now;
+      if (n.inq) n[n.role === "VICTIM" ? "risk" : "score"] = Math.max(n.sure, n.role === "VICTIM" ? a.risk : a.score);   // uit een onderzoek (feature 128): haar zekerheid telt, niet de losse score
+      n.peak = Math.max(n.peak, n.score, n.risk);
+      if (!n.inq && Math.max(a.score, a.risk) < CLEAR) { if (n.belowSince == null) n.belowSince = now; } else n.belowSince = null;
       if (n.belowSince != null && now - n.belowSince >= CLEAR_MS) { resolve(n, now, "THREAT SUBSIDED"); out.resolved.push(n); continue; }
       const seen = Math.max(lastSeen(n.pid), n.issuedAt);
       if (now - seen >= IDLE_MS) { resolve(n, now, "SUBJECT INACTIVE"); out.resolved.push(n); continue; }
-      if (Math.max(a.score, a.risk) >= CLEAR) {
+      if (!n.inq && Math.max(a.score, a.risk) >= CLEAR) {
         const role = roleOf(a), list = a.relevant ? "RELEVANT" : "IRRELEVANT";
         if (role !== n.role || list !== n.list) {
           note(n, now, `${n.role} / ${n.list} -> ${role} / ${list}`);
@@ -59,7 +61,7 @@
     for (const pid of ppl) {
       const a = (ctx.byId || {})[pid];
       if (!a || (a.score < ISSUE_SCORE && a.risk < ISSUE_RISK) || forPid(st, pid)) continue;
-      if (now - lastSeen(pid) > RECENT_MS) continue;
+      if (now - lastSeen(pid) > RECENT_MS || ctx.may && !ctx.may(pid)) continue;       // may: mag dit zonder onderzoek? (feature 128)
       const prev = st.list.filter(n => n.pid === pid && n.closedBy).pop();
       if (prev && now - prev.resolvedAt < COOLDOWN_MS && Math.max(a.score, a.risk) < prev.closeScore + COOLDOWN_RISE) continue;
       const n = { seq: ++st.seq, pid, ssn: U.ssnFor(pid), status: "ACTIVE", list: a.relevant ? "RELEVANT" : "IRRELEVANT", role: roleOf(a),
@@ -74,6 +76,13 @@
       st.list.splice(i, 1);
     }
     return out;
+  }
+  // nummer uit een onderzoek (feature 128). d: { pid, role, list, sure: 0-100, inq: zaaknummer, now }
+  function issue(st, d) {
+    let n = forPid(st, d.pid); const v = d.role === "VICTIM";
+    if (n) { if (!n.inq) { Object.assign(n, { inq: d.inq, sure: d.sure, role: d.role }); note(n, d.now, `CONFIRMED BY INQUIRY ${d.inq}`); } return n; }
+    n = { seq: ++st.seq, pid: d.pid, ssn: U.ssnFor(d.pid), status: "ACTIVE", list: d.list, role: d.role, score: v ? 0 : d.sure, risk: v ? d.sure : 0, peak: d.sure, sure: d.sure, inq: d.inq, why: ["INQUIRY"], issuedAt: d.now, updatedAt: d.now, belowSince: null, history: [] };
+    note(n, d.now, `ISSUED AFTER INQUIRY ${d.inq} // ${d.role} // ${d.list}`); st.list.push(n); return n;
   }
   // met de hand sluiten (ADMIN); geeft het nummer terug, of null als het niet bestaat of al gesloten is
   function close(st, seq, by, reason, now) {
@@ -94,6 +103,6 @@
     return st;
   }
 
-  C.numbers = { ISSUE_SCORE, ISSUE_RISK, CLEAR, CLEAR_MS, RECENT_MS, IDLE_MS, COOLDOWN_MS, KEEP, empty, update, close, active, forPid, sanitize };
+  C.numbers = { ISSUE_SCORE, ISSUE_RISK, CLEAR, CLEAR_MS, RECENT_MS, IDLE_MS, COOLDOWN_MS, KEEP, empty, update, issue, close, active, forPid, sanitize };
   if (typeof module !== "undefined" && module.exports) module.exports = C;
 })(typeof globalThis !== "undefined" ? globalThis : self);

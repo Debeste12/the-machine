@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Calculator">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="calc-icon.png">
+<link rel="icon" href="calc-icon.png">
+<title>Calculator</title>
+<!-- Feature 126. Een werkende rekenmachine. Wat erachter zit staat in README.md. -->
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; touch-action: manipulation; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  #calc { height: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-end; padding: env(safe-area-inset-top) 14px calc(18px + env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  #d { font-size: 84px; font-weight: 300; line-height: 1.1; text-align: right; padding: 0 10px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #k { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  #k button { aspect-ratio: 1; max-height: 13.2vh; width: 100%; border: 0; border-radius: 999px; background: #333; color: #fff; font: 400 34px -apple-system, "Segoe UI", Roboto, sans-serif; padding: 0; }
+  #k button:active { filter: brightness(1.5); } #k .f { background: #a5a5a5; color: #000; } #k .o { background: #ff9f0a; } #k .o.on { background: #fff; color: #ff9f0a; }
+  #k .z { grid-column: span 2; aspect-ratio: auto; text-align: left; padding-left: 13%; }
+  /* gekanteld of een laag scherm */
+  @media (max-height: 540px) { #calc { max-width: 640px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); } #d { font-size: 44px !important; padding-bottom: 4px; } #k { gap: 6px; } #k button { aspect-ratio: auto; height: 14.5vh; max-height: none; font-size: 22px; } #k .z { padding-left: 11%; } }
+  /* achter de rekenmachine */
+  #line, #set { height: 100%; max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); overflow: auto; -webkit-overflow-scrolling: touch; font: 15px/1.45 Menlo, Consolas, monospace; color: #f2f2f2; }
+  .top { display: flex; justify-content: space-between; align-items: center; color: #f5d90a; letter-spacing: .12em; font-size: 13px; margin-bottom: 10px; }
+  #line button, #set button { background: none; color: #f5d90a; border: 1px solid #f5d90a; font: inherit; font-size: 13px; padding: 12px 10px; min-height: 44px; } #line button:active, #set button:active { background: #f5d90a; color: #000; } #line button.on { background: #f5d90a; color: #000; }
+  #line button.red { color: #ff5a5a; border-color: #ff5a5a; } #line button:disabled { color: #777; border-color: #444; }
+  #who { font-size: 18px; } #sub { color: #a0a0a0; font-size: 13px; margin-bottom: 10px; }
+  #cams { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 8px; } #cams button { flex: none; }
+  #eye { width: 100%; aspect-ratio: 4/3; background: #0b0b0b; border: 1px solid #333; display: flex; align-items: center; justify-content: center; color: #a0a0a0; text-align: center; margin-bottom: 14px; } #eye img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #msgs div { border-left: 2px solid #f5d90a; padding: 4px 0 4px 10px; margin: 8px 0; overflow-wrap: anywhere; } #msgs div.al { border-color: #ff5a5a; } #msgs div.me { border-color: #555; color: #a0a0a0; } #msgs small { display: block; color: #a0a0a0; }
+  textarea, #set input { width: 100%; background: #0b0b0b; color: #fff; border: 1px solid #555; font: 16px Menlo, Consolas, monospace; padding: 10px; border-radius: 0; resize: none; -webkit-appearance: none; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; } .row .w { grid-column: 1 / -1; } h2 { font: inherit; font-size: 13px; letter-spacing: .1em; color: #a0a0a0; margin: 18px 0 6px; }
+  #set p { margin: 0 0 14px; } #set b { color: #f5d90a; font-weight: normal; } #set input { margin-bottom: 10px; letter-spacing: .2em; } #setE { color: #ff5a5a; min-height: 24px; }
+</style>
+</head>
+<body>
+<div id="calc"><div id="d" role="status">0</div><div id="k"></div></div>
+<div id="set" hidden>
+  <div class="top"><span data-nl="EENMALIG INSTELLEN">SET UP ONCE</span></div>
+  <div id="set1"><p data-nl="Zet deze pagina eerst op je beginscherm: tik op *Deel* en dan op *Zet op beginscherm*. Open hem daarna met het nieuwe icoon.">First put this page on your home screen: tap *Share* and then *Add to Home Screen*. After that, open it with the new icon.</p><p data-nl="De QR-code blijft tien minuten geldig.">The QR code works for ten minutes.</p><button id="setGo" data-nl="HIER INSTELLEN, ZONDER ICOON">SET UP HERE, WITHOUT AN ICON</button></div>
+  <form id="set2" hidden>
+    <p data-nl="Kies een geheime code van *6 tot 10 cijfers*. Typ hem later op de rekenmachine en druk op *=*.">Choose a secret code of *6 to 10 digits*. Later you type it on the calculator and press *=*.</p>
+    <input id="p1" type="password" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="CODE" aria-label="Code"><input id="p2" type="password" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="ONCE MORE" data-nl="NOG EEN KEER">
+    <p data-nl="Gedwongen om hem te openen? Typ je code *achterstevoren*. Dan wist deze telefoon alles en krijgt je laptop stil een waarschuwing.">Forced to open it? Type your code *backwards*. Then this phone wipes everything and your laptop gets a silent warning.</p>
+    <div id="setE" role="status"></div><button type="submit" data-nl="OPSLAAN">SAVE</button>
+  </form>
+</div>
+<div id="line" hidden>
+  <div class="top"><span id="stat" role="status"></span><button id="out" data-nl="SLUIT">CLOSE</button></div>
+  <div id="live" hidden>
+    <div id="who"></div><div id="sub"></div>
+    <div id="cams"></div><div id="eye"></div>
+    <div id="msgs"></div>
+    <textarea id="t" rows="2" maxlength="400" placeholder="Secret message to your laptop" data-nl="Geheim bericht naar je laptop"></textarea>
+    <div class="row"><button class="w" id="send" data-nl="STUUR">SEND</button></div>
+    <h2>LAPTOP</h2>
+    <div class="row"><button data-d="cover" data-nl="SCHERM AFDEKKEN">COVER THE SCREEN</button><button data-d="standby" id="sb">STANDBY</button><button class="w red" data-d="seal" id="seal"></button></div>
+  </div>
+  <h2 data-nl="DEZE TELEFOON">THIS PHONE</h2>
+  <div class="row"><button class="w red" id="burn" data-nl="WIS DEZE TELEFOON">WIPE THIS PHONE</button></div>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+const mem = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return localStorage.getItem(k) === v; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+
+/* ---------- taal ---------- */
+// de vermomming hoort bij de telefoon: op een Nederlandse telefoon heet hij Rekenmachine en is het 2,5. Alles erachter praat de taal van The Machine: die staat in de QR-code (?nl), en daarna zegt ze hem over de lijn (ui/remote.js)
+const OWN = /^nl/i.test(navigator.language || ""), NAME = OWN ? "Rekenmachine" : "Calculator", BAD = OWN ? "Fout" : "Error", PARTS = new Intl.NumberFormat(navigator.language || "en").formatToParts(12345.6), DOT = (PARTS.find(p => p.type === "decimal") || { value: "." }).value, GROUP = (PARTS.find(p => p.type === "group") || { value: "," }).value; document.title = document.querySelector('meta[name="apple-mobile-web-app-title"]').content = NAME; document.documentElement.lang = OWN ? "nl" : "en";
+// data-nl = dezelfde tekst in de andere taal; wat tussen sterretjes staat komt in een <b>
+let NL = false, last = null; const y = (en, nl) => NL ? nl : en, tell = (e, t) => { if (e.placeholder) e.placeholder = t; else e.replaceChildren(...t.split("*").map((s, i) => { if (i % 2) { const b = document.createElement("b"); b.textContent = s; return b; } return s; })); }, WORDS = [...document.querySelectorAll("[data-nl]")].map(e => [e, e.placeholder || e.textContent, e.dataset.nl]);
+function tongue(nl) { NL = nl; if (hot) armed(null); for (const [e, a, b] of WORDS) tell(e, nl ? b : a); if (!cam) $("eye").textContent = y("TAP A CAMERA", "TIK OP EEN CAMERA"); if (last) got({ st: last }); }
+
+/* ---------- rekenmachine ---------- */
+const KEYS = [["AC", "f"], ["±", "f"], ["%", "f"], ["÷", "o"], ["7"], ["8"], ["9"], ["×", "o"], ["4"], ["5"], ["6"], ["−", "o"], ["1"], ["2"], ["3"], ["+", "o"], ["0", "z"], [","], ["=", "o"]];
+$("k").innerHTML = KEYS.map(([t, c]) => `<button type="button" class="${c || ""}" data-k="${t}">${t === "," ? DOT : t}</button>`).join("");
+let cur = "0", fresh = true, terms = [], raw = "", again = null;          // terms: [getal, teken, getal, teken...]; raw = cijfers precies zoals getypt
+const num = s => parseFloat(s), HIGH = "×÷";
+const calc = (a, o, b) => o === "+" ? a + b : o === "−" ? a - b : o === "×" ? a * b : b === 0 ? NaN : a / b;
+const neat = n => !isFinite(n) ? BAD : String(+n.toPrecision(12));
+// vermenigvuldigen gaat voor optellen
+function total(l) { const a = [...l]; for (let i = 1; i < a.length - 1;) if (HIGH.includes(a[i])) a.splice(i - 1, 3, calc(a[i - 1], a[i], a[i + 1])); else i += 2; let r = a[0]; for (let i = 1; i < a.length - 1; i += 2) r = calc(r, a[i], a[i + 1]); return r; }
+function show() {
+  let t = cur; if (t !== BAD) { const n = num(t), a = Math.abs(n); if (/e/.test(t) || a >= 1e9 || a && a < 1e-7) t = n.toExponential(4).replace(/\.?0+e/, "e").replace("e+", "e").replace(".", DOT); else { let [i, f] = t.split("."); const neg = i[0] === "-"; i = i.replace("-", "").replace(/\B(?=(\d{3})+$)/g, GROUP); if (f && i.replace(/\D/g, "").length + f.length > 9) f = (a % 1).toFixed(Math.max(0, 9 - i.replace(/\D/g, "").length)).slice(2).replace(/0+$/, ""); t = (neg ? "-" : "") + i + (f === undefined || f === "" && !t.endsWith(".") ? "" : DOT + f); } }
+  $("d").textContent = t; $("d").style.fontSize = Math.min(84, 84 * 7.4 / Math.max(7.4, t.length)) + "px"; const o = fresh && terms.length ? terms[terms.length - 1] : ""; for (const b of $("k").querySelectorAll(".o")) b.classList.toggle("on", b.dataset.k === o); $("k").firstChild.textContent = cur === "0" && fresh ? "AC" : "C";
+}
+function key(k) {
+  if (/^\d$/.test(k)) { if (fresh) { cur = ""; raw = ""; fresh = false; } if (raw.length < 10) raw += k; if (cur.replace(/\D/g, "").length < 10) cur = cur === "0" || cur === "" ? k : cur + k; again = terms.length ? again : null; }
+  else if (k === ",") { if (fresh) { cur = "0"; fresh = false; } raw = "x"; if (!cur.includes(".")) cur += "."; }
+  else if (k === "AC") { if (cur === "0" || fresh) { terms = []; again = null; } cur = "0"; raw = ""; fresh = true; }
+  else if (cur === BAD) return;
+  else if (k === "±") { cur = cur.startsWith("-") ? cur.slice(1) : cur === "0" ? cur : "-" + cur; raw = "x"; }
+  else if (k === "%") { cur = neat(num(cur) / 100); raw = "x"; fresh = true; }
+  else if (k === "=") {
+    if (!terms.length && !fresh && /^[1-9]\d{4,8}[1-9]$/.test(raw)) knock(raw);
+    if (terms.length) { again = [terms[terms.length - 1], num(cur)]; cur = neat(total([...terms, num(cur)])); terms = []; } else if (again) cur = neat(calc(num(cur), again[0], again[1])); fresh = true; raw = "";
+  } else { if (fresh && terms.length) terms[terms.length - 1] = k; else { terms.push(num(cur), k); if (terms.length > 2) { const i = HIGH.includes(k) ? null : total(terms.slice(0, -1)); if (i != null) { cur = neat(i); } } } fresh = true; again = null; raw = ""; }
+  show();
+}
+$("k").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) key(b.dataset.k); });
+addEventListener("keydown", e => { if ($("calc").hidden || e.ctrlKey || e.metaKey) return; const k = { Enter: "=", "/": "÷", "*": "×", "-": "−", ".": ",", Escape: "AC", c: "AC" }[e.key] || e.key; if (KEYS.some(x => x[0] === k)) { e.preventDefault(); key(k); } });
+show();
+
+/* ---------- op slot ---------- */
+// Op deze telefoon staat alleen een versleuteld blokje. De code zelf staat nergens; een verkeerde code is gewoon een getal.
+const BOX = "calc.m", USED = "calc.v", ITER = 600000, enc = new TextEncoder(), b64 = b => btoa(String.fromCharCode(...b)), un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const aes = async (pin, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITER }, await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+async function close(o, pin) { const s = crypto.getRandomValues(new Uint8Array(16)), i = crypto.getRandomValues(new Uint8Array(12)), c = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, await aes(pin, s), enc.encode(JSON.stringify(o))); return b64(s) + "." + b64(i) + "." + b64(new Uint8Array(c)); }
+async function open(t, pin) { try { const [s, i, c] = t.split(".").map(un); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: i }, await aes(pin, s), c))); } catch { return null; } }
+const back = p => [...p].reverse().join("");
+let trying = false;
+async function knock(pin) {
+  const t = mem.get(BOX); if (!t || trying) return; trying = true;
+  try { const o = await open(t, pin); if (o) { if (!document.hidden) enter(o); return; } const bad = await open(t, back(pin)); if (bad) { mem.del(BOX); link(bad, true); } } finally { trying = false; }   // achterstevoren: eerst hier wissen, dan stil waarschuwen
+}
+
+/* ---------- de lijn: dezelfde versleutelde verbinding als de camera ---------- */
+let run = 0, pc = null, chan = null, me = null, idle = 0, cam = null, seen = [];
+const say = t => { $("stat").textContent = t; }, send = b => { if (chan && chan.readyState === "open") { chan.send(JSON.stringify({ rc: { b } })); return true; } return false; };
+function iceDone(p) { return new Promise(r => { if (p.iceGatheringState === "complete") return r(); const t = setTimeout(r, 3000); p.onicegatheringstatechange = () => { if (p.iceGatheringState === "complete") { clearTimeout(t); r(); } }; }); }
+// -> "ok" als het kanaal open ging en weer dicht is, "code", "server" of "stil"
+async function dial(o, my, onOpen, onMsg) {
+  const id = [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, "0")).join(""), p = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }), c = p.createDataChannel("meta"); let was = false;
+  const over = new Promise(r => { c.onclose = r; p.onconnectionstatechange = () => { if (p.connectionState === "failed" || p.connectionState === "closed") r(); else if (p.connectionState === "disconnected") setTimeout(() => { if (p.connectionState !== "connected") r(); }, 6000); }; });
+  if (my === run) { pc = p; chan = c; } c.onopen = () => { was = true; onOpen(c); }; c.onmessage = m => { try { const d = JSON.parse(m.data); if ("nl" in d && my === run) tongue(!!d.nl); if (d.rc && d.rc.b) onMsg(d.rc.b, c); } catch {} };
+  try {
+    await p.setLocalDescription(await p.createOffer()); await iceDone(p);
+    const r = await fetch("signal/offer", { method: "POST", body: JSON.stringify({ id, code: o.c, name: o.n, facing: "user", sdp: p.localDescription.sdp }) }).catch(() => null); if (!r) return "server"; if (r.status === 403 || r.status === 429) return "code";
+    let a = null; for (let i = 0; i < 20 && !a && (my === run); i++) { await sleep(700); const x = await fetch("signal/answer?id=" + id, { cache: "no-store" }).catch(() => null); if (x && x.status === 200) a = await x.json(); } if (my !== run) return "weg"; if (!a) return "stil";
+    await p.setRemoteDescription({ type: "answer", sdp: a.sdp }); await Promise.race([over, (async () => { await sleep(20000); while (was) await sleep(1000); })()]); return was ? "ok" : "stil";
+  } finally { p.close(); }
+}
+function enter(o) {
+  me = o; seen = []; cam = last = null; $("msgs").replaceChildren(); $("t").value = ""; tongue(!!o.nl); $("calc").hidden = true; $("set").hidden = true; $("line").hidden = false; $("live").hidden = true; idle = Date.now(); link(o, false);
+}
+// weg: alles uit beeld en uit het geheugen, de rekenmachine staat er weer
+function leave() { run++; if (pc) pc.close(); pc = chan = me = cam = last = null; $("line").hidden = true; $("set").hidden = true; $("calc").hidden = false; $("msgs").replaceChildren(); $("eye").replaceChildren(); $("who").textContent = $("sub").textContent = $("t").value = ""; cur = "0"; raw = ""; terms = []; again = null; fresh = true; show(); }
+async function link(o, burned) {
+  const my = burned ? run : ++run;
+  for (let n = 0; my === run && n < (burned ? 5 : 1e9); n++) {
+    if (!burned) say(y("CONNECTING...", "VERBINDEN...")); let told = false;
+    const r = await dial(o, my, c => c.send(JSON.stringify({ rc: { b: burned ? { hi: o.t, burn: true } : { hi: o.t } } })), (m, c) => { if (burned) { told = true; c.close(); } else if (my === run) got(m); });
+    if (burned) { if (told) return; } else if (my === run) { $("live").hidden = true; last = null; say(r === "code" ? y("PAIRING CODE NO LONGER WORKS", "KOPPELCODE KLOPT NIET MEER") : r === "server" ? y("CANNOT REACH YOUR LAPTOP", "LAPTOP NIET BEREIKBAAR") : r === "stil" ? y("YOUR LAPTOP DOES NOT ANSWER", "LAPTOP ANTWOORDT NIET") : y("CONNECTION LOST", "VERBINDING WEG")); if (r === "code") return; }
+    await sleep(2500);
+  }
+}
+const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+function line(t, text, cls) { const d = document.createElement("div"), s = document.createElement("small"); d.className = cls || ""; s.textContent = hm(t); d.textContent = text; d.prepend(s); $("msgs").prepend(d); while ($("msgs").children.length > 12) $("msgs").lastChild.remove(); return d; }
+function got(m) {
+  if (m.ok === false) { say(y("THIS PHONE WAS REVOKED", "DEZE TELEFOON IS INGETROKKEN")); mem.del(BOX); run++; $("live").hidden = true; last = null; return; }
+  if (m.st) {
+    const s = last = m.st; say(y("SECRET LINE OPEN", "GEHEIME LIJN OPEN")); $("live").hidden = false; const l = s.who.concat(s.unknown ? [s.unknown + y(" UNKNOWN", " ONBEKEND")] : []); $("who").textContent = l.length ? l.join(", ") : y("NOBODY IN VIEW", "NIEMAND IN BEELD"); $("sub").textContent = (s.mode === "STANDBY" ? "STANDBY" : y("SHE IS WATCHING", "ZE KIJKT MEE")) + (s.cover ? y(" // SCREEN COVERED", " // SCHERM AFGEDEKT") : "");
+    $("sb").dataset.d = s.mode === "STANDBY" ? "wake" : "standby"; $("sb").textContent = s.mode === "STANDBY" ? y("WATCH AGAIN", "WEER KIJKEN") : "STANDBY"; $("seal").disabled = !s.seal; if (!s.seal) $("seal").textContent = y("LOCK EVERYTHING (FIRST TYPE /seal ON YOUR LAPTOP)", "ALLES OP SLOT (TYP EERST /seal OP JE LAPTOP)"); else if (hot !== $("seal")) $("seal").textContent = y("LOCK EVERYTHING", "ALLES OP SLOT");
+    const k = s.cams.join("|"); if (k !== $("cams").dataset.k) { $("cams").dataset.k = k; $("cams").replaceChildren(...s.cams.map(c => { const b = document.createElement("button"); b.textContent = c.replace(/^CAM_/, "").replace(/_/g, " "); b.dataset.c = c; return b; })); } mark();
+  }
+  if (m.img && m.cam === cam && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.img)) { let i = $("eye").querySelector("img"); if (!i) { i = new Image(); i.alt = y("camera picture", "camerabeeld"); $("eye").replaceChildren(i); } i.src = m.img; }
+  if (m.eye) { cam = null; $("eye").textContent = m.eye; mark(); }
+  if (m.msg) { const d = line(m.msg.t, m.msg.text + y("  (disappears in a minute)", "  (verdwijnt over een minuut)")); if (navigator.vibrate) navigator.vibrate(150); setTimeout(() => d.remove(), 60000); }
+  if (m.al) line(m.al.t, m.al.text, "al"); if (m.text) line(Date.now(), m.text, "me");
+}
+const mark = () => { for (const b of $("cams").children) b.classList.toggle("on", b.dataset.c === cam); };
+$("cams").onclick = e => { const c = e.target.dataset.c; if (!c) return; if (cam === c) { cam = null; send({ do: "stop" }); $("eye").textContent = y("TAP A CAMERA", "TIK OP EEN CAMERA"); } else { cam = c; $("eye").textContent = "..."; send({ do: "look", cam: c }); } mark(); };
+$("send").onclick = () => { const t = $("t").value.trim(); if (!t || !send({ do: "msg", text: t })) return; $("t").value = ""; };
+// gevaarlijke knoppen: twee keer tikken binnen vier tellen
+let hot = null, hotT = 0, hotText = "";
+function armed(b, t) { clearTimeout(hotT); if (hot) hot.textContent = hotText; hot = b; if (!b) return; hotText = b.textContent; b.textContent = t; hotT = setTimeout(() => armed(null), 4000); }
+$("line").addEventListener("click", e => {
+  idle = Date.now(); const b = e.target.closest("button"); if (!b) return; if (b.id === "out") return leave(); const sure = hot === b, risky = b.id === "burn" || b.dataset.d === "seal"; if (risky && !sure) return armed(b, y("SURE? TAP AGAIN", "ZEKER? TIK NOG EEN KEER")); if (hot) armed(null);
+  if (b.id === "burn") { mem.del(BOX); send({ do: "burn" }); setTimeout(leave, 300); } else if (b.dataset.d) send({ do: b.dataset.d });
+});
+$("t").oninput = () => { idle = Date.now(); };
+setInterval(() => { if (!$("line").hidden && Date.now() - idle > 180000) leave(); }, 5000);     // drie minuten niets gedaan
+const hide = () => { if (!$("line").hidden) leave(); }; document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); }); addEventListener("pagehide", hide);
+
+/* ---------- eenmalig instellen, met de QR van /burner new ---------- */
+(function () {
+  const h = /^#([0-9a-f]{48})\.(\d{4,8})\.([A-Z0-9_]{1,16})$/.exec(location.hash); if (!h) return;
+  if (mem.get(USED) === h[1].slice(0, 6)) return;                     // al gebruikt: het icoon op het beginscherm houdt dit adres, dus dan gewoon de rekenmachine
+  const alone = navigator.standalone || matchMedia("(display-mode: standalone)").matches; $("calc").hidden = true; $("set").hidden = false; tongue(/[?&]nl\b/.test(location.search)); const two = () => { $("set1").hidden = true; $("set2").hidden = false; }; if (alone) two(); $("setGo").onclick = two; let on = false;
+  $("set2").onsubmit = async e => {
+    e.preventDefault(); if (on) return; const p = $("p1").value.trim(), err = t => { $("setE").textContent = t; };
+    if (!/^\d{6,10}$/.test(p)) return err(y("6 TO 10 DIGITS", "6 TOT 10 CIJFERS")); if (/^0|0$/.test(p)) return err(y("DO NOT START OR END WITH 0", "NIET BEGINNEN OF EINDIGEN MET 0")); if (p === back(p)) return err(y("THIS CODE IS THE SAME BACKWARDS", "DEZE CODE IS ACHTERSTEVOREN HETZELFDE")); if (p !== $("p2").value.trim()) return err(y("THE TWO CODES ARE NOT THE SAME", "DE TWEE CODES ZIJN NIET GELIJK"));
+    on = true; const my = ++run; let done = false, no = false; for (let i = 0; i < 4 && !done && !no; i++) {
+      err(y("CONNECTING TO YOUR LAPTOP...", "VERBINDEN MET JE LAPTOP...")); const r = await dial({ c: h[2], n: h[3] }, my, c => c.send(JSON.stringify({ rc: { b: { hi: h[1] } } })), async (m, c) => { if (m.token) { if (mem.set(BOX, await close({ t: m.token, c: h[2], n: h[3], nl: NL }, p))) { done = true; mem.set(USED, h[1].slice(0, 6)); c.send(JSON.stringify({ rc: { b: { saved: true } } })); await sleep(300); } else no = y("THIS BROWSER KEEPS NOTHING (PRIVATE WINDOW?)", "DEZE BROWSER BEWAART NIETS (PRIVEVENSTER?)"); c.close(); } else if (m.ok === false) { no = y("THIS QR CODE HAS EXPIRED. MAKE A NEW ONE: /burner new", "DEZE QR-CODE IS VERLOPEN. MAAK EEN NIEUWE: /burner new"); c.close(); } });
+      if (r === "code") no = y("THIS QR CODE NO LONGER WORKS", "DEZE QR-CODE KLOPT NIET MEER"); else if (!done && !no) { err(y("YOUR LAPTOP DOES NOT ANSWER, TRYING AGAIN...", "LAPTOP ANTWOORDT NIET, NOG EEN KEER...")); await sleep(1500); }
+    }
+    on = false; if (!done) return err(no || y("NO CONNECTION. IS THE MACHINE ON?", "GEEN VERBINDING. STAAT THE MACHINE AAN?")); try { history.replaceState(null, "", location.pathname); } catch {} $("p1").value = $("p2").value = ""; leave();
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="The Machine">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="contact.webmanifest">
+<link rel="apple-touch-icon" href="contact-icon.png">
+<link rel="icon" href="contact-icon.png">
+<title>The Machine</title>
+<!-- Feature 153: zij neemt contact op. Deze pagina bewaart de telefoon zelf (contact-sw.js), dus ze opent ook als het adres waar ze vandaan kwam niet meer bestaat.
+     Er staat niets van iemand in; wat ze laat zien komt uit het bericht of over de versleutelde lijn (zelfde rekenwerk als core/line.js).
+     Het manifest heeft expres geen start_url: dan opent het icoon het adres waarmee je het maakte, met de sleutel uit de QR-code erin. -->
+<style>
+  :root { --w: #f2f2f2; --g: #a0a0a0; --y: #f5d90a; --r: #ff5a5a; --l: #3a3a3a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: #000; color: var(--w); font: 16px/1.5 Menlo, Consolas, "DejaVu Sans Mono", monospace; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  [hidden] { display: none !important; }
+  .pg { max-width: 560px; margin: 0 auto; }
+  .hd { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; letter-spacing: .06em; margin-bottom: 10px; } .hd span + span { color: var(--g); text-align: right; }
+  h1 { font-size: 25px; line-height: 1.25; font-weight: 400; letter-spacing: .03em; margin: 20px 0 6px; overflow-wrap: anywhere; min-height: 31px; } h1.hot { color: var(--r); }
+  h2 { font-size: 13px; font-weight: 400; letter-spacing: .12em; color: var(--g); margin: 30px 0 4px; }
+  p { margin: 0 0 14px; } .dim { color: var(--g); } b { color: var(--y); font-weight: 400; }
+  ol { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: n; } ol li { counter-increment: n; display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--l); } ol li::before { content: counter(n); color: var(--y); }
+  button { background: none; color: var(--w); border: 1px solid #767676; border-radius: 0; font: inherit; font-size: 14px; letter-spacing: .1em; padding: 12px 10px; min-height: 48px; }
+  button:active, button[aria-pressed=true] { background: var(--w); color: #000; border-color: var(--w); } button.go { width: 100%; color: var(--y); border-color: var(--y); min-height: 58px; } button.go:active { background: var(--y); color: #000; } button:disabled { color: #8a8a8a; border-color: var(--l); } button:focus-visible, input:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
+  input { width: 100%; background: #0b0b0b; color: var(--w); border: 1px solid #767676; border-radius: 0; font: inherit; font-size: 18px; padding: 13px; letter-spacing: .1em; margin-bottom: 12px; -webkit-appearance: none; }
+  #eye { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #0b0b0b; border: 1px solid var(--l); overflow: hidden; }
+  #eye video, #eye img, #eye canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; } #eye video, #eye img { filter: grayscale(1) contrast(1.12); } #eye video.me { object-fit: cover; }
+  #fl { position: absolute; right: 0; bottom: 0; min-height: 44px; min-width: 64px; padding: 0 10px; font-size: 12px; border: 0; background: rgba(0,0,0,.72); }
+  #al { display: block; width: 100%; margin-top: 12px; text-align: left; letter-spacing: 0; color: var(--y); border-color: var(--y); }
+  #no { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 14px; color: var(--g); }
+  #lb { position: absolute; left: 0; bottom: 0; font-size: 12px; letter-spacing: .1em; background: rgba(0,0,0,.72); padding: 3px 9px; } #lb.on::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--r); margin-right: 7px; }
+  #cams { display: flex; gap: 8px; overflow-x: auto; margin-top: 8px; } #cams button { flex: 1 0 auto; text-align: left; font-size: 13px; padding: 8px 10px; } #cams small { display: block; font-size: 12px; letter-spacing: 0; opacity: .8; }
+  #mo { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--g); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; } .row .w { grid-column: 1 / -1; }
+  #rt { margin: 12px 0 0; font-size: 14px; } #rt:empty { display: none; }
+  #log { display: grid; gap: 14px; margin-top: 26px; } #log:empty { display: none; } #log .me { color: var(--g); overflow-wrap: anywhere; } #log .me::before { content: "> "; } #log .it { white-space: pre-line; overflow-wrap: anywhere; margin-top: 3px; } #log .it img { display: block; max-width: 180px; margin-top: 8px; filter: grayscale(1); } #log .wt { color: var(--g); font-size: 14px; } #log button { width: 100%; text-align: left; margin-top: 6px; font-size: 13px; }
+  #tips { margin-top: 20px; } #tips button { display: block; width: 100%; border: 0; border-top: 1px solid var(--l); text-align: left; letter-spacing: 0; font-size: 15px; padding: 12px 2px; color: var(--g); } #tips button::before { content: "> "; color: var(--y); }
+  #say { display: flex; gap: 8px; margin-top: 20px; } #say input { flex: 1; min-width: 0; margin: 0; font-size: 16px; letter-spacing: 0; } #say button { flex: 0 0 54px; font-size: 20px; padding: 0; color: var(--y); border-color: var(--y); }
+  #old button { display: flex; gap: 12px; width: 100%; border: 0; border-top: 1px solid var(--l); text-align: left; letter-spacing: 0; padding: 12px 2px; } #old button span:first-child { color: var(--g); flex: none; } #old button[aria-current=true] { color: var(--y); } #old button:active { background: #1c1c1c; color: var(--w); }
+  #st { margin-top: 26px; font-size: 13px; color: var(--g); } #st.bad { color: var(--y); }
+</style>
+</head>
+<body>
+<main>
+<section id="how" class="pg" hidden></section>
+<form id="typ" class="pg" hidden><div class="hd"><span>THE MACHINE</span></div><h1 id="typH"></h1><p id="typT"></p><input id="typI" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" aria-labelledby="typT"><button class="go" id="typB"></button><p id="typE" role="status" style="color:var(--y);margin-top:14px"></p></form>
+<section id="ask" class="pg" hidden><div class="hd"><span>THE MACHINE</span></div><h1 id="askH"></h1><p id="askT"></p><button class="go" id="askB"></button><button id="askN" style="width:100%;margin-top:10px" hidden></button><p id="askE" role="status" style="color:var(--y);margin-top:14px"></p></section>
+<section id="main" class="pg" hidden>
+  <div class="hd"><span id="nr"></span><span id="wh"></span></div>
+  <div id="eye"><video id="v" autoplay muted playsinline hidden></video><img id="im" alt="" hidden><canvas id="ov"></canvas><div id="no"></div><div id="lb" hidden></div><button id="fl" type="button" hidden></button></div>
+  <div id="cams"></div><button id="al" type="button" hidden></button>
+  <h1 id="tx" aria-live="polite"></h1><p id="sb" class="dim"></p><ul id="mo"></ul>
+  <div class="row" id="rate" hidden><button id="ry" aria-pressed="false">RELEVANT</button><button id="rn" aria-pressed="false">IRRELEVANT</button></div><p id="rt" class="dim" role="status"></p>
+  <div id="log" aria-live="polite"></div><div id="tips"></div>
+  <form id="say"><input id="ti" type="text" maxlength="300" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"><button id="ts">&gt;</button></form>
+  <div class="row" id="acts"><button id="ls" class="w" aria-pressed="false">LISTEN</button><button id="gm" aria-pressed="false" hidden>GOD MODE</button></div>
+  <section id="old" hidden><h2 id="oldH"></h2><div id="oldL"></div></section>
+  <p id="st" role="status"></p>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), y = (e, n) => NL ? n : e, sleep = ms => new Promise(r => setTimeout(r, ms)), pad = n => String(n).padStart(2, "0"), on = () => document.visibilityState === "visible";
+const PAGE = "contact-page", MAIL = "contact-mail", ICE = [{ urls: "stun:stun.l.google.com:19302" }];      // STUN zoekt alleen het adres van je telefoon op; er gaat geen beeld langs
+// haar taal, op de laptop gekozen met /lang. Die staat bij de QR-code in het adres (?nl), en daarna zegt ze hem elke keer dat de lijn opengaat. De taal van de telefoon zelf telt niet
+let NL = false; function tongue(nl) {
+  const other = nl !== NL; NL = nl; document.documentElement.lang = nl ? "nl" : "en"; $("fl").textContent = y("TURN", "DRAAI"); $("fl").setAttribute("aria-label", y("use the other camera", "gebruik de andere camera")); $("ti").placeholder = y("TYPE SOMETHING BACK", "TYP IETS TERUG"); $("ti").setAttribute("aria-label", y("type something back", "typ iets terug")); $("ts").setAttribute("aria-label", y("send", "verstuur"));
+  if (me.k && !!me.nl !== nl) { me.nl = nl; keep(); } if (!other || !home0) return; if (!gv()) texts(cur); else if (god.v) god.v.onresize(); listHtml(); chatHtml();
+}
+const show = id => { for (const s of ["how", "typ", "ask", "main"]) $(s).hidden = s !== id; };
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+
+/* ---------- onthouden ---------- */
+// k = sleutel van de lijn, code = koppelcode, url = waar de laptop nu te bereiken is, nl = haar taal, used = de QR-code waarmee dit begon. Twee plekken, want iOS ruimt weleens iets op
+let me = {};
+async function load() { let a = null; try { a = JSON.parse(localStorage.getItem("contact")); } catch {} if (!a || !a.k) try { const r = await (await caches.open(MAIL)).match("/me"); a = r && await r.json(); } catch {} return a && typeof a === "object" ? a : {}; }
+async function keep() { const t = JSON.stringify(me); try { localStorage.setItem("contact", t); } catch {} try { await (await caches.open(MAIL)).put("/me", new Response(t)); } catch {} }
+
+/* ---------- versleutelen: zelfde als core/line.js ---------- */
+const S = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder(), b64 = b => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); }, un = s => { try { return Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)); } catch { return null; } };
+const sha = async t => b64(new Uint8Array(await S.digest("SHA-256", enc.encode(t)))), rnd = () => [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""), iv = n => { const b = new Uint8Array(12), v = new DataView(b.buffer); v.setUint32(4, Math.floor(n / 2 ** 32)); v.setUint32(8, n % 2 ** 32); return b; };
+async function key(k, id, from) { return S.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode(id), info: enc.encode("machine-line " + from) }, await S.importKey("raw", un(k), "HKDF", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); }
+async function cipher(k, id) {
+  const out = await key(k, id, "phone"), inn = await key(k, id, "laptop"), seen = new Set(); let n = 0;
+  return { async write(o) { const m = n = Math.max(n + 1, Date.now()); return m + "." + b64(new Uint8Array(await S.encrypt({ name: "AES-GCM", iv: iv(m) }, out, enc.encode(JSON.stringify(o))))); },
+    async read(s) { const [a, b] = String(s).split("."), i = +a; if (!(i > 0) || seen.has(i)) return null; try { const o = JSON.parse(dec.decode(await S.decrypt({ name: "AES-GCM", iv: iv(i) }, inn, un(b)))); if (seen.has(i)) return null; seen.add(i); return o; } catch { return null; } } };
+}
+const fromLink = t => sha("machine-contact link " + t);
+async function fromCode(t) { return b64(new Uint8Array(await S.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("machine-contact code"), iterations: 200000 }, await S.importKey("raw", enc.encode(t), "PBKDF2", false, ["deriveBits"]), 256))); }
+
+/* ---------- de lijn ---------- */
+let run = 0, line = null, wake = null; const nap = ms => new Promise(r => { wake = r; setTimeout(r, ms); }), hang = () => { run++; if (line) line.stop.abort(); line = null; if (wake) wake(); };
+// praat met de laptop tot de lijn wegvalt, en zegt dan waarom: "offline", "address", "silent", "code", "blocked", "stop"
+async function talk(k, url, code, hello, hear) {
+  hang(); const my = run, id = rnd(), c = await cipher(k, id), stop = new AbortController(), live = () => my === run; let q = Promise.resolve(true), ok = 0, miss = 0, heard = 0, t0 = Date.now(), why = "", bye = "", cut = false, beat = 0; if (!live()) return "stop";
+  const post = async t => { for (let i = 0; i < 4 && live(); i++) { try { const r = await fetch(`${url}/signal/up?id=${id}`, { method: "POST", body: code + "." + t, signal: stop.signal }); if (r.ok) return true; if (r.status === 403 || r.status === 429) { why = r.status === 403 ? "code" : "blocked"; return false; } why = "address"; } catch { why = navigator.onLine === false ? "offline" : "address"; } if (live() && i < 3) await sleep(500 * (i + 1)); } return false; };
+  // lukt versturen vier keer niet, dan is de lijn kapot, ook als er nog wel iets binnenkomt. Opnieuw beginnen: dan gaat alles wat nog niet aankwam vanzelf nog eens mee
+  const say = o => q = q.then(async () => { if (!live() || cut) return false; if (await post(await c.write(o))) return true; if (live()) { cut = true; stop.abort(); } return false; }), later = async () => { bye = code + "." + await c.write({ do: "bye" }); };
+  const own = line = { say, stop, bye: () => { try { navigator.sendBeacon(`${url}/signal/up?id=${id}`, bye); } catch {} } };
+  try {
+    await later(); if (!await say(hello)) return live() ? why || "address" : "stop"; beat = setInterval(() => { if (!live()) return clearInterval(beat); say({ do: "ping" }); later(); }, 15000);
+    while (live()) {
+      let l = null; try { const r = await fetch(`${url}/signal/down?id=${id}&ok=${ok}`, { cache: "no-store", signal: stop.signal }); if (r.ok) l = await r.json(); else if (r.status === 429) why = "blocked"; } catch { if (!cut) why = navigator.onLine === false ? "offline" : "address"; }
+      if (!live()) break; if (!l) { if (cut || ++miss > 3 || why === "blocked") return why || "address"; await nap(700); continue; } miss = 0; why = "";
+      for (const s of l) { ok = Math.max(ok, parseInt(s, 10) || 0); const o = await c.read(s); if (o && live()) { heard = Date.now(); try { await hear(o); } catch (e) { console.warn("contact", e); } } }
+      if (Date.now() - (heard || t0) > (heard ? 40000 : 14000)) return "silent";
+    }
+  } finally { clearInterval(beat); if (line === own) line = null; } return "stop";      // een dode lijn blijft niet staan: wat je dan opent of typt wacht op de volgende
+}
+const send = o => { if (line) line.say(o); };
+
+/* ---------- live beeld: rechtstreeks als het kan, anders elke paar tellen een foto over de lijn ---------- */
+let rtc = null, offers = 0, cams = [], cam = "", want = "", eyeAt = 0, tick = 0, marks = [], drawing = false; const V = $("v"), I = $("im");
+const ready = pc => new Promise(r => { if (pc.iceGatheringState === "complete") return r(); const t = setTimeout(r, 3000); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); r(); } }; });
+function label(t, live) { $("lb").hidden = !t; $("lb").textContent = t; $("lb").classList.toggle("on", !!live); }
+function ratio(w, h) { if (w && h) $("eye").style.aspectRatio = `${w} / ${h}`; }
+function dark(t) { V.hidden = I.hidden = true; I.removeAttribute("src"); marks = []; label(""); $("no").textContent = t; $("no").hidden = false; }
+function drop() { if (rtc) { try { rtc.pc.close(); } catch {} } rtc = null; V.srcObject = null; V.hidden = true; }
+async function direct() {
+  drop(); if (!window.RTCPeerConnection) return; const pc = new RTCPeerConnection({ iceServers: ICE }), x = rtc = { pc, n: ++offers, ch: pc.createDataChannel("line"), at: Date.now() }; pc.addTransceiver("video", { direction: "recvonly" });
+  pc.ontrack = e => { V.srcObject = new MediaStream([e.track]); V.play().catch(() => {}); }; x.ch.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch { return; } hear(o); };
+  pc.onconnectionstatechange = () => { if (rtc === x && ["failed", "closed"].includes(pc.connectionState)) drop(); else if (pc.connectionState === "disconnected") setTimeout(() => { if (rtc === x && pc.connectionState !== "connected") drop(); }, 5000); };
+  await pc.setLocalDescription(await pc.createOffer()); await ready(pc); if (rtc === x) send({ rtc: pc.localDescription.sdp, n: x.n });
+}
+// viel de rechtstreekse verbinding weg (een ander netwerk, van wifi naar 5G), dan probeert hij het straks nog eens, steeds iets minder vaak
+let redo = 0, rest = 10000; setInterval(() => { if (!line || !line.open || !on() || !window.RTCPeerConnection) return; const now = Date.now(); if (rtc) { if (rtc.pc.connectionState === "connected") { redo = 0; rest = 10000; } else if (now - rtc.at > 20000) drop(); } else if (!redo) redo = now + rest; else if (now > redo) { rest = Math.min(120000, rest * 2); redo = now + rest; direct().catch(drop); } }, 1000);
+const live1 = () => { if (!V.videoWidth || !rtc || cam === ME) return; ratio(V.videoWidth, V.videoHeight); V.hidden = false; if (V.paused) V.play().catch(() => {}); I.hidden = true; $("no").hidden = true; label("LIVE", true); }; V.onresize = V.onloadeddata = live1;
+// staat het live beeld verborgen (God Mode, of nog aan het begin), dan komt het terug zodra er weer beeldjes binnenkomen. De verbinding telt die; een verborgen video zegt het niet altijd zelf
+let flow = -1; setInterval(async () => { const x = rtc; if (!x || !V.hidden || !V.srcObject || !cam || cam === ME || !on()) { flow = -1; return; } let n = 0; try { (await x.pc.getStats()).forEach(s => { if (s.type === "inbound-rtp" && s.kind === "video") n = Math.max(n, s.framesDecoded || 0); }); } catch {} if (rtc !== x || cam === ME) return; if (flow >= 0 && n > flow) live1(); flow = n; }, 500);
+I.onload = () => { if (!V.hidden || cam === ME) return; ratio(I.naturalWidth, I.naturalHeight); I.hidden = false; $("no").hidden = true; label(y("A PHOTO EVERY 2 SECONDS", "ELKE 2 SECONDEN EEN FOTO"), true); };
+// zolang er geen live beeld is: steeds een nieuwe foto vragen als de vorige er is
+setInterval(() => { if (!line || !cam || cam === ME || !on() || !V.hidden) return; const now = Date.now(); if (now - eyeAt < (tick ? 9000 : 1500)) return; tick = 1; eyeAt = now; if (line) line.say({ do: "eye" }); if (rtc && now - rtc.at > 13000 && rtc.pc.connectionState !== "connected") drop(); }, 250);
+function pick(tag) {
+  if (tag === ME) return mine(); if (!cams.some(c => c.t === tag)) return; const back = leave(); cam = tag; marks = []; tick = eyeAt = 0; if (V.hidden) dark("..."); send({ do: "look", cam: tag }); camsHtml();
+  if (back) texts(cur);
+}
+function camsHtml() {
+  const l0 = god ? [{ t: ME, n: y("YOUR PHONE", "JE TELEFOON"), who: god.sc ? god.sc.who : [], un: god.sc ? god.sc.un : 0 }, ...cams] : cams; $("cams").hidden = !l0.length; const key = JSON.stringify([l0, cam]); if ($("cams")._k === key) return; $("cams")._k = key;
+  $("cams").replaceChildren(...l0.map(c => { const b = el("button", "", c.n), l = (c.who || []).concat(c.un ? [c.un + " UNKNOWN"] : []); b.append(el("small", "", l.join(", ") || "NOBODY")); b.setAttribute("aria-pressed", String(c.t === cam)); b.onclick = () => pick(c.t); return b; }));
+}
+// kaders in de stijl van de serie
+const ov = $("ov"), g = ov.getContext("2d");
+function boxes(l) { const now = performance.now(), used = new Set(); for (const b of l) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; let m = marks.find(m => !used.has(m) && Math.hypot(m.cx - cx, m.cy - cy) < Math.max(b.w, b.h)); if (!m) marks.push(m = { d: null }); used.add(m); Object.assign(m, { b, cx, cy, at: now, no: 0 }); } if (cam === ME) marks = marks.filter(m => used.has(m) || ++m.no < 2); if (marks.length && !drawing) { drawing = true; requestAnimationFrame(draw); } }
+function draw() {
+  const w = ov.clientWidth, h = ov.clientHeight, r = window.devicePixelRatio || 1, now = performance.now(); if (ov.width !== Math.round(w * r) || ov.height !== Math.round(h * r)) { ov.width = Math.round(w * r); ov.height = Math.round(h * r); } g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const KEEP = cam === ME ? Math.max(1200, 2.5 * (god && god.rt || 0)) : 4000; marks = marks.filter(m => now - m.at < KEEP); for (const m of marks) { const s = Math.max(m.b.w * w, m.b.h * h) * 1.35, t = { x: m.cx * w, y: m.cy * h, s }, d = m.d = m.d || t; for (const k of ["x", "y", "s"]) d[k] += (t[k] - d[k]) * .3; frame(d.x - d.s / 2, d.y - d.s / 2, d.s, m.b, Math.min(1, (KEEP - now + m.at) / 700), h); }
+  if (marks.length) requestAnimationFrame(draw); else drawing = false;
+}
+function frame(x, y, s, b, a, H) {
+  const c = b.c || "#f2f2f2", r = s * .07, C = s * .2, k = s * .08, w = Math.max(1.5, s * .014), e = x + s, f = y + s; g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = w; g.setLineDash([s * .045, s * .03]); g.beginPath(); g.roundRect(x, y, s, s, r); g.stroke(); g.setLineDash([]); g.lineWidth = w * 2.2;
+  g.beginPath(); g.moveTo(x, y + C); g.arcTo(x, y, x + C, y, r); g.lineTo(x + C, y); g.moveTo(e - C, y); g.arcTo(e, y, e, y + C, r); g.lineTo(e, y + C); g.moveTo(e, f - C); g.arcTo(e, f, e - C, f, r); g.lineTo(e - C, f); g.moveTo(x + C, f); g.arcTo(x, f, x, f - C, r); g.lineTo(x, f - C); g.moveTo(x + s / 2, y); g.lineTo(x + s / 2, y + k); g.moveTo(x + s / 2, f); g.lineTo(x + s / 2, f - k); g.moveTo(x, y + s / 2); g.lineTo(x + k, y + s / 2); g.moveTo(e, y + s / 2); g.lineTo(e - k, y + s / 2); g.stroke();
+  const t = String(b.n || b.t || ""), z = 13; g.font = z + "px Menlo, Consolas, monospace"; g.textAlign = "center"; const by = Math.min(H - 30, f + z * 1.4), tw = g.measureText(t).width + 10; g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(x + s / 2 - tw / 2, by - z, tw, z * 1.4); g.fillStyle = c; g.fillText(t, x + s / 2, by); g.globalAlpha = 1;
+}
+
+/* ---------- God Mode: de camera van deze telefoon ---------- */
+// god: { until, v: video, s: camerabeeld, face, F: scherp beeld, f: klein beeld, n: nummer, busy: sinds wanneer onderweg, rt: hoe lang dat duurde, sc: wat ze zei }
+// Elk beeld gaat klein naar de laptop, rechtstreeks als het kan, en pas na haar antwoord volgt het volgende. Vraagt ze een stukje scherp, dan komt dat uit hetzelfde beeld.
+const ME = "@me", HOUR = 3600000; let god = null, home0 = false; const gv = () => !!god && cam === ME, area = v => { const w = v.videoWidth, h = v.videoHeight, r = Math.max(3 / 4, Math.min(4 / 3, w / h)), W = Math.min(w, h * r), H = Math.min(h, w / r); return [(w - W) / 2, (h - H) / 2, W, H]; };
+const jpg = (c, q) => new Promise(r => c.toBlob(async b => r(b ? new Uint8Array(await b.arrayBuffer()) : null), "image/jpeg", q)), put = (c, src, box, max) => { const k = Math.min(1, max / Math.max(box[2], box[3])); c.width = Math.max(1, Math.round(box[2] * k)); c.height = Math.max(1, Math.round(box[3] * k)); c.getContext("2d").drawImage(src, ...box, 0, 0, c.width, c.height); };
+function off(o) { if (o.s) o.s.getTracks().forEach(t => t.stop()); if (o.v) o.v.remove(); o.s = o.v = null; }
+// steeds een nieuw video-element: iOS 27 tekent een tweede camerabeeld in hetzelfde element te klein (WebKit-bug 330932)
+async function camera() {
+  const me = god; off(me); const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: me.face }, width: { ideal: 1440 }, height: { ideal: 1080 } } }); if (god !== me) return s.getTracks().forEach(t => t.stop());
+  off(me); const v = el("video", "me"); v.muted = v.autoplay = v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.hidden = !gv(); v.onresize = v.onloadeddata = () => { if (gv() && god.v === v && v.videoWidth) { const a = area(v); ratio(a[2], a[3]); label(y("YOUR CAMERA", "JOUW CAMERA"), true); } }; v.srcObject = s; me.s = s; me.v = v; $("eye").insertBefore(v, $("ov")); v.play().catch(() => {});
+  s.getVideoTracks()[0].onended = () => { if (god === me && me.s === s && on()) camera().catch(stopped); }; awake(me);
+}
+// het scherm blijft aan zolang God Mode aan staat, en geen tel langer. Eén keer vragen is genoeg, ook als je de camera draait
+async function awake(o) { if (!navigator.wakeLock || o.lock && !o.lock.released) return; try { const l = await navigator.wakeLock.request("screen"); if (god !== o || o.lock && !o.lock.released) l.release().catch(() => {}); else o.lock = l; } catch {} }
+const stopped = e => ungod(/NotAllowed|Security/.test(e && e.name) ? y("I MAY NOT USE YOUR CAMERA. CLOSE THIS PAGE, OPEN IT AGAIN AND TAP ALLOW.", "IK MAG JE CAMERA NIET GEBRUIKEN. SLUIT DEZE PAGINA, OPEN HEM OPNIEUW EN TIK OP STA TOE.") : y("YOUR CAMERA DOES NOT WORK NOW. IS ANOTHER APP USING IT?", "JE CAMERA DOET HET NU NIET. GEBRUIKT EEN ANDERE APP HEM?"));
+function mine() { if (!god) return; cam = ME; marks = []; V.hidden = I.hidden = $("no").hidden = true; $("fl").hidden = false; $("al").hidden = true; label(""); if (god.v) { god.v.hidden = false; god.v.onresize(); } send({ do: "look", cam: ME }); godHtml(true); camsHtml(); rateHtml(); }
+function leave() { const was = cam === ME; if (was) { $("fl").hidden = $("al").hidden = true; if (god && god.v) god.v.hidden = true; $("no").hidden = false; $("no").textContent = "..."; label(""); $("tx")._t = null; } return was; }
+function ungod(why) { if (!god) return; const o = god, was = gv(); off(o); if (o.lock) o.lock.release().catch(() => {}); send({ god: 0 }); if (was) leave(); god = null; $("gm").setAttribute("aria-pressed", "false"); if (was) { cam = ""; const c = cams.find(c => c.n === want) || cams[0]; if (c) { pick(c.t); texts(cur); } else { texts(cur); dark(y("NO CAMERA", "GEEN CAMERA")); } } else camsHtml(); if (why) { $("al").hidden = false; $("al").textContent = why; $("al").onclick = () => { $("al").hidden = true; }; } }
+$("gm").onclick = async () => { if (god) return ungod(); god = { until: Date.now() + HOUR, at: Date.now(), face: "environment", n: 0, busy: 0, next: 0, rt: 0, F: el("canvas"), f: el("canvas"), said: new Map() }; $("gm").setAttribute("aria-pressed", "true"); $("al").hidden = true; mine(); go1(); try { await camera(); } catch (e) { console.info("god mode", e); stopped(e); } };
+// de laptop vragen om mee te kijken, met de tijd die over is. Beelden gaan er pas heen als ze ja zegt. Was de laptop de lijn even kwijt, dan gaat het zo vanzelf door
+function go1() { const now = Date.now(); god.ok = 0; god.no = now - (god.asked || 0) < 5000 ? god.no + 1 : 0; god.asked = now; if (god.no > 5) return ungod(y("GOD MODE STOPPED ON YOUR LAPTOP. TAP IT TO GO ON.", "GOD MODE IS OP JE LAPTOP GESTOPT. TIK EROP OM DOOR TE GAAN.")); send({ god: Math.max(1, Math.round(god.until - now)) }); }
+$("fl").onclick = () => { if (!god) return; god.face = god.face === "user" ? "environment" : "user"; camera().catch(stopped); };
+// wachten op haar antwoord: op een trage laptop langer. Kwam er niets, dan gaat het een tijdje via de tunnel (de rechtstreekse verbinding kan stil wegvallen, bijvoorbeeld van wifi naar 5G)
+function ship(n, c, d) {
+  const now = Date.now(), x = now > (god.via || 0) && rtc && rtc.ch.readyState === "open" && rtc.ch.bufferedAmount < 300000 && rtc.ch; god.busy = now; god.wait = god.rt ? Math.max(4000, Math.min(20000, 6 * god.rt)) : 12000; if (x) try { const b = new Uint8Array(5 + d.length); b[0] = c ? 1 : 0; new DataView(b.buffer).setUint32(1, n); b.set(d, 5); return x.send(b); } catch {} send({ see: { n, c: c ? 1 : 0, j: b64(d) } });
+}
+async function shoot() { const me = god; me.busy = Date.now(); me.wait = 20000; put(me.F, me.v, area(me.v), 1440); put(me.f, me.F, [0, 0, me.F.width, me.F.height], 640); const d = await jpg(me.f, .5); if (god !== me) return; if (d) ship(++me.n, false, d); else me.busy = 0; }
+setInterval(() => {
+  if (!god) return; const now = Date.now(); if (now >= god.until) return ungod(y("GOD MODE STOPS AFTER ONE HOUR. TAP IT TO GO ON.", "GOD MODE STOPT NA EEN UUR. TIK EROP OM DOOR TE GAAN.")); if (god.busy && now - god.busy > god.wait) { god.busy = 0; god.via = now + 20000; } if (!god.ok && line && line.open && now - god.asked > 8000) go1();
+  if (god.ok && !god.busy && now >= god.next && on() && line && line.open && god.v && god.v.videoWidth) shoot(); if (gv()) clock1();
+}, 60);
+const clock1 = () => { const n = Math.ceil((god.until - Date.now()) / 60000), t = NL ? `NOG ${n} MIN` : `${n} MIN LEFT`; if ($("nr").textContent !== "GOD MODE") $("nr").textContent = "GOD MODE"; if ($("wh").textContent !== t) $("wh").textContent = t; };
+// even niemand in beeld wist niet meteen wat er stond
+function godHtml(now) {
+  clock1(); const o = god.sc || { t: "LOOKING...", s: "", more: [], hot: false }, e = $("tx"); if (!now && o.t === "NOBODY IN VIEW" && Date.now() - (god.saw || 0) < 4000) return; if (now) e._t = null; e.className = o.hot ? "hot" : ""; if (e._t !== o.t) { write(e, o.t); e._t = o.t; } $("sb").textContent = o.s; const m = JSON.stringify(o.more); if (now || $("mo")._k !== m) { $("mo")._k = m; $("mo").replaceChildren(...o.more.map(t => el("li", "", t))); }
+}
+const once = (k, m) => { const now = Date.now(); if (!ears || now - (god.said.get(k) || 0) < 300000) return; god.said.set(k, now); speak(m, false, true); };      // hooguit eens per vijf minuten hetzelfde
+// een antwoord op een ouder beeld kwam te laat: de volgende keer wacht hij langer
+async function saw(o) {
+  if (!god) return; if (o.n !== god.n) { god.rt = Math.min(6000, 2 * Math.max(700, god.rt)); return; } const me = god; me.rt = me.rt ? me.rt * .7 + (Date.now() - me.busy) * .3 : Date.now() - me.busy; me.next = Date.now() + Math.max(100, Math.min(3000, +o.gap || 200));
+  if (Array.isArray(o.b)) { me.sc = { t: String(o.t), s: String(o.s), more: (o.more || []).slice(0, 8).map(String), hot: !!o.hot, who: (o.who || []).map(String), un: +o.un || 0 }; if (me.sc.t !== "NOBODY IN VIEW") me.saw = Date.now(); if (gv()) { boxes(o.b); godHtml(); } camsHtml(); if (me.sc.who.length) once("me " + me.sc.t, { text: me.sc.t, sub: me.sc.s }); }
+  if (Array.isArray(o.want) && o.want.length === 4 && me.F.width) { const c = el("canvas"), [a, b, w, h] = o.want.map(Number); put(c, me.F, [a * me.F.width, b * me.F.height, w * me.F.width, h * me.F.height], 480); const d = await jpg(c, .7); if (god === me && d && o.n === me.n) return ship(me.n, true, d); } if (god === me) me.busy = 0;
+}
+
+/* ---------- berichten ---------- */
+let mail = [], cur = null, ears = false; const seen = new Set(), told = new Set();      // welke berichten je opende, en van welke ze dat al weet
+async function readMail() {
+  const l = []; try { const c = await caches.open(MAIL); for (const r of await c.keys()) if (new URL(r.url).pathname.startsWith("/mail/")) { const p = await (await c.match(r)).json(); if (p.m && p.m.id && p.m.ts) l.push(p); } l.sort((a, b) => b.m.ts - a.m.ts); for (const p of l.splice(30)) await c.delete("/mail/" + p.m.id); } catch {} return l;
+}
+// een nieuw bericht (via de melding of over de lijn), en het adres van dat moment
+// het bericht dat het laatst verstuurd is weet het beste waar ze nu is. Dat is niet altijd het nieuwste: lukte een ouder bericht pas later, dan staat daar het nieuwe adres in
+async function fresh() { mail = await readMail(); const sent = p => p.s || p.m.ts, p = mail.filter(p => p.u).sort((a, b) => sent(b) - sent(a))[0]; if (p && sent(p) > (me.urlAt || 0) && p.u !== me.url) { me.url = p.u; me.urlAt = sent(p); if (p.a) me.code = String(p.a[1]).split(".")[0]; await keep(); return true; } return false; }
+// bij het openen: het bericht waar je net op tikte (contact-sw.js), anders het nieuwste. iOS opent weleens de verkeerde pagina, dus dit staat los van het adres
+async function newest() {
+  const moved = await fresh(); let tap = null; try { const c = await caches.open(MAIL), r = await c.match("/tap"); if (r) { tap = await r.json(); await c.delete("/tap"); } } catch {}
+  const p = tap && Date.now() - tap.at < 20000 && mail.find(p => p.m.id === tap.id) || mail[0]; view(p && p.m); tidy(); return moved;
+}
+const when = t => { const d = new Date(t), n = new Date(), same = d.toDateString() === n.toDateString(); return (same ? "" : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()] + " ") + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+let typing = 0;
+function write(e, t) { clearInterval(typing); if (matchMedia("(prefers-reduced-motion: reduce)").matches) { e.textContent = t; return; } let i = 0; e.textContent = ""; typing = setInterval(() => { i += 1; e.textContent = t.slice(0, i); if (i >= t.length) clearInterval(typing); }, 24); }
+function texts(m) {
+  $("nr").textContent = m && m.nr || "THE MACHINE"; $("wh").textContent = m ? `${m.cam || ""} ${when(m.ts)}`.trim() : ""; $("tx").className = m && /^(WEAPON|TAMPER|GUARD)$/.test(m.kind) ? "hot" : ""; write($("tx"), m ? m.text : "I AM WATCHING"); $("mo").replaceChildren(...(m && m.more || []).map(t => el("li", "", t)));
+  $("sb").textContent = m ? m.sub || "" : y("I WILL CONTACT YOU WHEN SOMETHING HAPPENS WHILE YOU ARE AWAY.", "IK NEEM CONTACT OP ALS ER IETS GEBEURT TERWIJL JE WEG BENT."); rateHtml();
+}
+function view(m, again) {
+  if (gv() && !again) { if (m && m.id !== god.al && m.ts > god.at) { god.al = m.id; $("al").hidden = false; $("al").textContent = `${when(m.ts)} ${m.text}`; $("al").onclick = () => view(m, true); if (ears) speak(m); } listHtml(); return; }      // in God Mode neemt een bericht het beeld niet over: het staat erboven, een tik opent het
+  const new1 = m ? !cur || cur.id !== m.id : !home0; home0 = true; if (m) cur = m; if (new1 || again) { $("al").hidden = true; texts(m); if (m) { if (ears) speak(m); want = m.cam || ""; const c = cams.find(c => c.n === want) || gv() && cams[0]; if (c && c.t !== cam) pick(c.t); else if (gv()) { leave(); cam = ""; dark(y("NO CAMERA", "GEEN CAMERA")); } } } opened(); listHtml(); rateHtml();
+}
+// wat je van het bericht vond: bewaard bij het bericht zelf, en nog eens verstuurd als de lijn er toen niet was
+const entry = () => cur && !gv() && mail.find(p => p.m.id === cur.id);
+function rateHtml() { const p = entry(), no = !p || /^(TEST|LINE)$/.test(p.m.kind); $("rate").hidden = no; for (const [b, v] of [["ry", 1], ["rn", -1]]) $(b).setAttribute("aria-pressed", String(!no && p.rel === v)); $("rt").textContent = no ? "" : p.rel && !p.rt ? y("WAITING FOR THE LINE...", "WACHT OP DE LIJN...") : p.rt || ""; }
+async function mark(id, o) { const p = mail.find(p => p.m.id === id); if (!p) return; Object.assign(p, o); rateHtml(); try { const c = await caches.open(MAIL), r = await c.match("/mail/" + id); await c.put("/mail/" + id, new Response(JSON.stringify({ ...p, ...(r ? await r.json() : {}), ...o }))); } catch {} }
+function rate(v) { const p = entry(); if (!p) return; mark(p.m.id, { rel: v, rt: "" }); if (line && line.open) send({ rate: [p.m.id, v] }); }
+$("ry").onclick = () => rate(1); $("rn").onclick = () => rate(-1);
+function opened() { if (cur && on()) seen.add(cur.id); if (line && line.open) for (const id of seen) if (!told.has(id)) { told.add(id); line.say({ open: id }).then(ok => ok || told.delete(id)); } }
+function listHtml() { const l = mail.map(p => p.m); $("old").hidden = l.length < 2; $("oldH").textContent = y("MESSAGES", "BERICHTEN"); $("oldL").replaceChildren(...l.map(m => { const b = el("button"); b.append(el("span", "", when(m.ts)), el("span", "", m.text)); b.setAttribute("aria-current", String(!!cur && cur.id === m.id)); b.onclick = () => { view(m, gv()); scrollTo({ top: 0, behavior: "smooth" }); }; return b; })); }
+function tidy() { try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); navigator.serviceWorker.ready.then(r => r.getNotifications ? r.getNotifications() : []).then(l => l.forEach(n => n.close())).catch(() => {}); } catch {} }
+
+/* ---------- terugtypen ---------- */
+// chat: { id, t: wat je typte, at, m: bij welk bericht, re: { t, nl, img } haar antwoord }. Bewaard op deze telefoon: de laatste 20 van de afgelopen dag
+let chat = [], tips = []; const DAY = 86400000, LATE = 90000; try { chat = (JSON.parse(localStorage.getItem("talk")) || []).filter(c => c && c.id && Date.now() - c.at < DAY); } catch {}
+const keepChat = () => { chat = chat.slice(-20); try { localStorage.setItem("talk", JSON.stringify(chat.map(c => c.re && c.re.img ? { ...c, re: { ...c.re, img: undefined } } : c))); } catch {} };
+const post = c => { c.go = Date.now(); if (line && line.open) send({ say: { id: c.id, t: c.t, m: c.m } }); }, open1 = c => !c.re && Date.now() - c.at < 10 * 60000;
+function waitText(c) { return Date.now() - (c.go || 0) > LATE || !open1(c) ? null : line && line.open ? "." .repeat(1 + Math.floor(Date.now() / 600) % 3) : y("WAITING FOR THE LINE...", "WACHT OP DE LIJN..."); }
+function chatHtml() {
+  $("log").replaceChildren(...chat.map(c => {
+    const d = el("div"), w = c.re ? "" : waitText(c); d.append(el("div", "me", c.t)); if (c.re) { const a = el("div", "it", c.re.t); if (c.re.img) { const i = el("img"); i.src = c.re.img; i.alt = ""; a.append(i); } d.append(a); }
+    else if (w) d.append(el("div", "wt", w)); else { const b = el("button", "", y("NO ANSWER. TAP TO TRY AGAIN.", "GEEN ANTWOORD. TIK OM HET NOG EENS TE PROBEREN.")); b.onclick = () => { c.at = Date.now(); post(c); chatHtml(); }; d.append(b); } return d;
+  })); $("tips").replaceChildren(...(chat.length ? [] : tips).map(t => { const b = el("button", "", t); b.type = "button"; b.onclick = () => { $("ti").value = t; $("ti").focus(); }; return b; }));
+}
+setInterval(() => { if (on() && !$("main").hidden) for (const c of chat) if (!c.re) { const e = $("log").children[chat.indexOf(c)], w = e && e.querySelector(".wt"), t = waitText(c); if (w && t) w.textContent = t; else if (w || t) chatHtml(); } }, 600);
+$("ti").onfocus = () => send({ do: "type" });      // dan zet ze Gemma alvast klaar
+$("say").onsubmit = e => { e.preventDefault(); const t = $("ti").value.trim(); if (!t) return; $("ti").value = ""; const c = { id: rnd(), t, at: Date.now(), m: cur ? cur.id : "" }; chat.push(c); post(c); keepChat(); chatHtml(); $("say").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+function got(re) {
+  const c = chat.find(c => c.id === re.id); if (!c || c.re) return; c.re = { t: String(re.t), nl: !!re.nl, img: /^data:image\//.test(re.img || "") ? re.img : undefined }; keepChat(); chatHtml(); $("say").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (ears) speak({ text: c.re.t }, c.re.nl); if (re.cam) pick(re.cam); if (Array.isArray(re.v)) mark(re.v[0], { rel: re.v[1], rt: c.re.t });
+}
+// de lijn is er (weer): wat nog op antwoord wacht gaat nu mee. Ze kent het nummer, dus ze antwoordt maar één keer
+function resend() { for (const c of chat) if (open1(c)) post(c); for (const p of mail) if (p.rel && !p.rt) send({ rate: [p.m.id, p.rel] }); chatHtml(); }
+
+/* ---------- haar stem: alleen op deze telefoon, en pas na een tik ---------- */
+const sound = (s, nl) => String(s).toLowerCase().replace(/(\d{3})-(\d\d)-(\d{4})/g, (_, a, b, c) => [a, b, c].map(x => [...x].join(" ")).join(", ")).replace(/\s*(?:\/\/|\n)\s*/g, ". ").replace(/\((\d+)x\)/g, nl ? "$1 keer" : "$1 times");
+function speak(m, nl, next) { try { const u = new SpeechSynthesisUtterance([m.text, m.sub, ...(m.more || [])].filter(Boolean).map(s => sound(s, nl)).join(". ")); u.lang = nl ? "nl-NL" : "en-US"; u.rate = .92; const l = speechSynthesis.getVoices().filter(v => (nl ? /^nl[-_]NL/i : /^en[-_]US/i).test(v.lang)); if (l.length) u.voice = l.find(v => v.default) || l.find(v => /samantha/i.test(v.name)) || l[0]; if (!next) speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }
+$("ls").hidden = !("speechSynthesis" in window);
+$("ls").onclick = () => { ears = !ears; $("ls").setAttribute("aria-pressed", String(ears)); if (ears) speak(gv() && god.sc ? { text: god.sc.t, sub: god.sc.s } : cur || { text: "I am watching" }); else speechSynthesis.cancel(); };
+
+/* ---------- wat de laptop zegt ---------- */
+let asked = "";
+// op de laptop is iemand gewist (/forget): dan gaat hier alles weg van voor dat moment
+async function forget(t) {
+  me.wiped = t; await keep(); chat = chat.filter(c => c.at > t); keepChat(); mail = await readMail(); try { const c = await caches.open(MAIL); for (const p of mail) if (p.m.ts <= t) await c.delete("/mail/" + p.m.id); } catch {}
+  mail = await readMail(); if (cur && cur.ts <= t) { cur = mail[0] ? mail[0].m : null; texts(cur); } listHtml(); chatHtml(); tidy();
+}
+async function hear(o) {
+  if (o.again) return line.say(me1());                                          // de laptop is opnieuw gestart: nog een keer voorstellen
+  if (o.hi) tongue(!!o.nl); if (o.hi && o.wipe > (me.wiped || 0)) await forget(o.wipe);
+  if (o.hi) { line.open = true; cams = o.cams || []; tips = Array.isArray(o.tips) ? o.tips.slice(0, 3).map(String) : []; state("OPEN"); resend(); if (mySub && !mySub.sent) { mySub.sent = true; line.say({ sub: mySub.sub }).then(ok => { mySub.sent = ok; }); } $("gm").hidden = o.god === undefined || !navigator.mediaDevices; $("ls").classList.toggle("w", $("gm").hidden); if (god) go1(); const c = cams.find(c => c.t === cam) || cams.find(c => c.n === want) || cams[0]; if (gv()) send({ do: "look", cam: ME }); else if (c) pick(c.t); else dark(y("NO CAMERA", "GEEN CAMERA")); camsHtml(); opened(); if (o.v && myV && o.v !== myV && asked !== o.v) { asked = o.v; line.say({ do: "page" }); } direct().catch(drop); }
+  if (o.god && !o.hi && god) { if (!(o.god.left > 0)) go1(); else { god.ok = 1; god.no = god.busy = 0; } } if (o.saw) return saw(o.saw);
+  if (o.cams && !o.hi) { if (god) for (const c of o.cams) if ((c.un || (c.who || []).length) && !cams.some(d => d.t === c.t && d.un === c.un && String(d.who) === String(c.who))) { const t = (c.who || []).concat(c.un ? [c.un + " UNKNOWN"] : []).join(", "); once(c.t + t, { text: `${c.n}: ${t}` }); } cams = o.cams; if (cam && cam !== ME && !cams.some(c => c.t === cam)) { cam = ""; dark(y("THIS CAMERA IS GONE", "DEZE CAMERA IS WEG")); } camsHtml(); }
+  if (o.rtc && rtc && o.n === rtc.n && rtc.pc.signalingState === "have-local-offer") await rtc.pc.setRemoteDescription({ type: "answer", sdp: o.rtc }).catch(drop);
+  if (o.img !== undefined) { tick = 0; if (o.cam === cam && V.hidden) { if (typeof o.img === "string" && o.img.startsWith("data:image/jpeg;base64,")) I.src = o.img; else if (I.hidden) dark(y("NO PICTURE", "GEEN BEELD")); } }
+  if (o.ov && o.cam === cam) boxes(o.ov);
+  if (o.re) got(o.re); if (o.rated) mark(o.rated.id, { rt: String(o.rated.t) });
+  if (o.m) { const c = await caches.open(MAIL).catch(() => null), had = c && await c.match("/mail/" + o.m.id); if (c && !had) await c.put("/mail/" + o.m.id, new Response(JSON.stringify({ m: o.m }))); await fresh(); if (!had && (!cur || o.m.ts > cur.ts)) view(o.m); else listHtml(); }      // een ouder bericht dat je nog niet had komt alleen in de lijst
+  if (o.page && asked && await sha(o.page) === asked) { const c = await caches.open(PAGE); await c.put("/contact.html", new Response(o.page, { headers: { "Content-Type": "text/html; charset=utf-8" } })); try { if (sessionStorage.getItem("v") === asked) return; sessionStorage.setItem("v", asked); } catch { return; } location.reload(); }
+}
+const SAY = { OPEN: () => y("LINE OPEN", "LIJN OPEN"), CONNECT: () => y("OPENING THE LINE...", "LIJN OPENEN..."), offline: () => y("YOUR PHONE HAS NO INTERNET", "JE TELEFOON HEEFT GEEN INTERNET"), address: () => y("I CANNOT REACH YOUR LAPTOP. IF IT WAS RESTARTED I HAVE A NEW ADDRESS: IT COMES WITH MY NEXT MESSAGE.", "IK KAN JE LAPTOP NIET BEREIKEN. IS HIJ OPNIEUW GESTART, DAN HEB IK EEN NIEUW ADRES. DAT KOMT MEE MET MIJN VOLGENDE BERICHT."), silent: () => y("YOUR LAPTOP DOES NOT ANSWER. IS THE MACHINE OPEN, AND CONTACT SWITCHED ON? IF SO, LINK THIS PHONE AGAIN.", "JE LAPTOP GEEFT GEEN ANTWOORD. STAAT THE MACHINE OPEN, EN CONTACT AAN? ZO JA, KOPPEL DEZE TELEFOON DAN OPNIEUW."), code: () => y("THIS PHONE IS NO LONGER LINKED. SCAN A NEW CODE ON YOUR LAPTOP.", "DEZE TELEFOON IS NIET MEER GEKOPPELD. SCAN EEN NIEUWE CODE OP JE LAPTOP."), blocked: () => y("BLOCKED FOR TEN MINUTES: TOO MANY WRONG CODES", "TIEN MINUTEN GEBLOKKEERD: TE VAAK EEN FOUTE CODE") };
+function state(k) { $("st").textContent = SAY[k] ? SAY[k]() : ""; $("st").className = k === "OPEN" || k === "CONNECT" ? "" : "bad"; }
+
+/* ---------- open en dicht ---------- */
+let myV = "", home1 = false, mySub = null; const me1 = () => ({ hi: 1, v: myV });
+async function home() {
+  show("main"); if (home1) return; home1 = true; await newest(); chatHtml(); if (!gv()) dark("...");
+  try { const r = await (await caches.open(PAGE)).match("/contact.html"); myV = r ? await sha(await r.text()) : ""; } catch {}
+  while (on() && me.k) { state("CONNECT"); const why = await talk(me.k, me.url, me.code, me1(), hear); drop(); if (!on()) break; if (why !== "stop") { state(why); if (!gv()) { if (!cur || I.hidden) dark(y("NO LIVE PICTURE", "GEEN LIVE BEELD")); label(""); } await nap(why === "blocked" || why === "code" ? 60000 : 4000); } if (await fresh()) view(mail[0].m); }
+  home1 = false;
+}
+document.addEventListener("visibilitychange", () => { if (!me.k || $("main").hidden) return; if (on()) { if (god) { god.busy = 0; camera().catch(stopped); } if (home1) newest(); home(); } else { if (god) off(god); if (line) line.bye(); drop(); hang(); try { speechSynthesis.cancel(); } catch {} } });
+addEventListener("pagehide", () => { if (line) line.bye(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.onmessage = async e => { const d = e.data || {}; if ($("main").hidden) return; if (d.open) { mail = await readMail(); const p = mail.find(p => p.m.id === d.open); if (p) view(p.m, true); tidy(); return; } const moved = await fresh(); if (d.m) { if (d.m.id && !mail.some(p => p.m.id === d.m.id)) mail.unshift(d); view(mail[0].m); } if (on()) tidy(); if (moved) { hang(); if (!home1) home(); } };
+
+/* ---------- meldingen toestaan ---------- */
+async function subscribe() {
+  await navigator.serviceWorker.register("contact-sw.js", { scope: "/contact" }).catch(() => {});      // hapert het internet net bij het openen, dan is dit nog niet gelukt; stond het er al, dan verandert er niets
+  const r = await Promise.race([navigator.serviceWorker.ready, sleep(8000).then(() => { throw new Error(y("the page is not ready yet, try again", "de pagina is nog niet klaar, probeer het nog eens")); })]); let s = await r.pushManager.getSubscription(); const k = un(me.vapid), had = s && s.options && s.options.applicationServerKey; if (s && had && b64(new Uint8Array(had)) !== b64(k)) { await s.unsubscribe(); s = null; }
+  if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }); const j = s.toJSON(); return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth };
+}
+async function allow() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !window.Notification) { show("ask"); $("askH").textContent = y("THIS PHONE CANNOT RECEIVE MESSAGES", "DEZE TELEFOON KAN GEEN BERICHTEN KRIJGEN"); $("askT").textContent = y("On an iPhone you need iOS 16.4 or newer, and this page must be opened with its icon on your home screen.", "Op een iPhone heb je iOS 16.4 of nieuwer nodig, en deze pagina moet je openen met het icoon op je beginscherm."); $("askN").textContent = y("JUST WATCH", "ALLEEN KIJKEN"); $("askB").hidden = true; $("askN").hidden = false; return; }
+  if (Notification.permission === "granted") { try { mySub = { sub: await subscribe(), sent: false }; } catch (e) { console.warn("contact", e); } if (mySub) return home(); }
+  show("ask"); $("askH").textContent = y("ONE MORE THING", "NOG ÉÉN DING"); $("askT").textContent = y("Allow messages, otherwise I cannot reach you.", "Sta meldingen toe, anders kan ik je niet bereiken."); $("askB").textContent = y("ALLOW MESSAGES", "MELDINGEN TOESTAAN"); $("askN").textContent = y("LATER, JUST WATCH", "LATER, ALLEEN KIJKEN"); $("askB").hidden = $("askN").hidden = false;
+  if (Notification.permission === "denied") blocked();
+}
+const blocked = () => { $("askE").textContent = y("Messages are switched off for this page. Settings > Notifications > The Machine > Allow. Then open this page again.", "Meldingen staan uit voor deze pagina. Instellingen > Meldingen > The Machine > Sta toe. Open deze pagina daarna opnieuw."); };
+$("askB").onclick = async () => { $("askE").textContent = ""; const p = await Notification.requestPermission(); if (p !== "granted") return blocked(); try { mySub = { sub: await subscribe(), sent: false }; } catch (e) { $("askE").textContent = y("That did not work: ", "Dat lukte niet: ") + (e.message || e.name); return; } home(); };
+
+$("askN").onclick = () => home();
+
+/* ---------- koppelen ---------- */
+async function pair(k, code, used) {
+  show("ask"); $("askH").textContent = y("LINKING TO YOUR LAPTOP...", "KOPPELEN MET JE LAPTOP..."); $("askT").textContent = $("askE").textContent = ""; $("askB").hidden = $("askN").hidden = true; let done = false;
+  const why = await talk(k, location.origin, code, { hi: 1, pair: true }, async o => { if (!o.pair || done) return; done = true; me = { k: o.pair.k, vapid: o.pair.vapid, code, url: location.origin, urlAt: o.pair.t || 0, nl: !!o.pair.nl, used }; tongue(me.nl); await keep(); try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); await (await caches.open(MAIL)).delete("/start"); } catch {} await line.say({ saved: 1 }); hang(); });
+  if (done) return allow(); typed(why === "code" || why === "blocked" || why === "offline" ? SAY[why]() : y("NO ANSWER. A code works once, for ten minutes. Make a new one on your laptop.", "GEEN ANTWOORD. Een code werkt één keer, tien minuten lang. Maak een nieuwe op je laptop."));
+}
+function typed(err) { show("typ"); $("typH").textContent = y("TYPE THE CODE", "TYP DE CODE OVER"); $("typT").textContent = y("It is on your laptop, under the QR code.", "Hij staat op je laptop, onder de QR-code."); $("typI").placeholder = "123456 ABCDE FGHJK"; $("typB").textContent = y("LINK", "KOPPEL"); $("typE").textContent = err || ""; }
+$("typ").onsubmit = async e => { e.preventDefault(); const m = /^(\d{6})([2-9A-Z]{10})$/.exec($("typI").value.toUpperCase().replace(/[^0-9A-Z]/g, "")); if (!m) { $("typE").textContent = y("That is not the whole code: 6 digits and 10 letters or digits.", "Dat is niet de hele code: 6 cijfers en 10 letters of cijfers."); return; } pair(await fromCode(m[2]), m[1], m[0]); };
+function safari() {
+  show("how"); const h = $("how"), li = l => { const o = el("ol"); for (const x of l) { const i = el("li"), s = el("span"); x.split("*").forEach((t, k) => s.append(k % 2 ? el("b", "", t) : t)); i.append(s); o.append(i); } return o; }, hd = el("div", "hd"); hd.append(el("span", "", "THE MACHINE"));
+  h.replaceChildren(hd, el("h1", "", y("PUT ME ON YOUR HOME SCREEN", "ZET ME OP JE BEGINSCHERM")), el("p", "dim", y("Only then may I send you messages. This is not an app from the App Store.", "Alleen dan mag ik je berichten sturen. Dit is geen app uit de App Store.")), li(NL ? ["Tik op *Deel* (het vierkantje met de pijl omhoog). Zie je dat niet, tik dan eerst op de drie puntjes *...* onderin.", "Kies *Zet op beginscherm* en tik op *Voeg toe*.", "Open mij daarna met het nieuwe icoon *The Machine*."] : ["Tap *Share* (the square with the arrow). If you do not see it, tap the three dots *...* at the bottom first.", "Choose *Add to Home Screen* and tap *Add*.", "Then open me with the new icon *The Machine*."]), el("p", "dim", y("Do this within ten minutes: that is how long the code works.", "Doe dit binnen tien minuten: zo lang werkt de code.")));
+}
+(async () => {
+  me = await load(); const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1, app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches; let h = location.hash.slice(1), nl = /[?&]nl\b/.test(location.search); const link = /^([0-9a-f]{48})\.(\d{4,8})$/, fresh1 = () => { const m = link.exec(h); return m && m[1] !== me.used ? m : null; }; tongue(fresh1() ? nl : !!me.nl);
+  if (ios && !app) { if (link.test(h)) try { await (await caches.open(MAIL)).put("/start", new Response(h, { headers: nl ? { "X-Nl": "1" } : {} })); } catch {} return safari(); }
+  if ("serviceWorker" in navigator) try { await navigator.serviceWorker.register("contact-sw.js", { scope: "/contact" }); } catch (e) { console.warn("contact", e); }
+  if (!link.test(h)) try { const r = await (await caches.open(MAIL)).match("/start"); if (r) { h = await r.text(); nl = r.headers.has("X-Nl"); } } catch {}
+  const m = fresh1(); if (m) { tongue(nl); return pair(await fromLink(m[1]), m[2], m[1]); }        // de QR van het icoon zelf is al gebruikt; een nieuwe koppelt opnieuw
+  if (me.k) return allow(); typed();
+})();
+</script>
+</body>
+</html>

@@ -23,7 +23,8 @@
       // eerst de oudste onbelangrijke melding (INFO/NOTICE) uit de oudste helft; anders gewoon de oudste
       let drop = -1;
       for (let i = 0; i < list.length / 2; i++) if (list[i].sev <= SEV.NOTICE) { drop = i; break; }
-      list.splice(drop < 0 ? 0 : drop, 1);
+      const gone = list.splice(drop < 0 ? 0 : drop, 1)[0];
+      if (opts && opts.onDrop) opts.onDrop(gone);            // voor het zegel (core/ledger.js)
     }
     return true;
   }
@@ -61,6 +62,11 @@
     return out;
   }
 
-  C.events = { CATS, SEV, KEEP, make, push, query, countByCat, sanitize };
+  // stille functies: het commando is alleen voor de ADMIN, en ze melden zich pas als die alleen is. Een ander mag ze ook later niet teruglezen (LOG, terugblik, beeld, antwoorden):
+  // dan verraden ze zichzelf aan degene over wie het gaat
+  const QUIET = new Set(["WITNESS", "OFFLINE", "BAIT", "GUARD", "DURESS", "TYPIST", "KEYS", "VAULT", "CONTINGENCY", "SHADOW", "AVOID", "SHIFT", "PASS", "REMOTE"]);
+  const open = (e, role) => !QUIET.has(e.kind) || role === "ADMIN" || role === "TEMP ADMIN";
+
+  C.events = { CATS, SEV, KEEP, make, push, query, countByCat, sanitize, open };
   if (typeof module !== "undefined" && module.exports) module.exports = C;
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -6,7 +6,7 @@
   "use strict";
   const C = MachineCore, U = C.util, EV = C.events, SEV = EV.SEV, P = C.patterns, N = C.numbers;
   const KEY = { events: "machine.events", unknowns: "machine.unknowns", up: "machine.uptime", numbers: "machine.numbers",
-                hist: "machine.threathist", camFirst: "machine.camfirst" };
+                hist: "machine.threathist", ledger: "machine.ledger", camFirst: "machine.camfirst" };
   const UNK_KEEP = 800;                 // zoveel blokken van onbekenden bewaren
   const HIST_STEP = 5 * U.MIN, HIST_KEEP = 7 * 288;   // dreigingsverloop: elke 5 min een punt, 7 dagen
   const ARRIVAL_GAP = 5 * U.MIN;        // zo lang weg = opnieuw "aangekomen"
@@ -20,6 +20,7 @@
     up: store.get(KEY.up, {}) || {},
     numbers: N.sanitize(store.get(KEY.numbers, null)),
     hist: (store.get(KEY.hist, []) || []).filter(h => Array.isArray(h) && h.length === 2),
+    ledger: C.ledger.sanitize(store.get(KEY.ledger, null), Date.now()),   // het zegel op het logboek (core/ledger.js)
     camFirst: store.get(KEY.camFirst, {}) || {},
     assessment: { byId: {}, at: 0 }, level: 0, levelMax: 0, tl: "LOW",
   };
@@ -31,14 +32,15 @@
   /* ---------- gebeurtenissen ---------- */
   function emit(cat, sev, text, extra) {
     const ev = EV.make(cat, sev, String(text).toUpperCase(), extra);
-    if (!EV.push(S.events, ev)) return null;
-    dirty.events = true;
+    if (!EV.push(S.events, ev, { onDrop: e => C.ledger.release(S.ledger, e) })) return null;
+    C.ledger.add(S.ledger, ev);
+    dirty.events = dirty.ledger = true;                     // altijd samen opslaan, anders lijkt een crash op knoeien
     for (const f of UI.listeners) try { f(ev); } catch (e) { console.error("CORE // listener", e); }
     renderFeed();
     return ev;
   }
-  // mag deze rol deze gebeurtenis zien? (zelfde regels als dossiers)
-  const visible = (ev, role) => { const p = ev.pid && personById(ev.pid); return !p || mayViewFile(role, p); };
+  // mag deze rol deze gebeurtenis zien? (zelfde regels als dossiers, en de stille functies alleen voor de ADMIN)
+  const visible = (ev, role) => { if (!EV.open(ev, role)) return false; const p = ev.pid && personById(ev.pid); return !p || mayViewFile(role, p); };
   const nameOf = pid => { const p = personById(pid); return p ? pName(p) : "FORGOTTEN"; };
 
   /* ---------- ANALYSIS FEED: wat The Machine opmerkt, als lopende regels op het beeld ---------- */
@@ -140,7 +142,7 @@
         emit("SUBJECT", x.level === "LOW" ? SEV.INFO : SEV.WARN, `THREAT ASSESSMENT // ${pName(p)} // ${was} > ${x.level} (${Math.round(x.score)}%)${x.factors[0] ? " // " + x.factors[0].label : ""}`, { pid: p.id, kind: "LEVEL" });
       lastLevel[p.id] = x.level;
     }
-    const r = N.update(S.numbers, { now, people, byId: a.byId, memory, inView: [...presentIds()] });
+    const r = N.update(S.numbers, { now, people, byId: a.byId, memory, inView: [...presentIds()], may: UI.mayIssue });      // may: ui/inquiry.js
     for (const n of r.issued) emit("NUMBER", SEV.ALERT, `NEW NUMBER // ${n.ssn} // ${nameOf(n.pid)} // ${n.role} // ${n.list}`, { pid: n.pid, nr: n.seq, kind: "ISSUED" });
     for (const n of r.changed) emit("NUMBER", SEV.WARN, `NUMBER ${n.ssn} // ${nameOf(n.pid)} // NOW ${n.role} // ${n.list}`, { pid: n.pid, nr: n.seq, kind: "CHANGED" });
     for (const n of r.resolved) emit("NUMBER", SEV.NOTICE, `NUMBER ${n.ssn} RESOLVED // ${n.reason}`, { pid: personById(n.pid) ? n.pid : undefined, nr: n.seq, kind: "RESOLVED" });
@@ -171,7 +173,7 @@
     emit, visible, renderFeed, assess, assessOf, presentIds, persist, nameOf, levelColor, LEVELS,
     markDirty: k => { dirty[k] = true; },
     stored(k, ok) {
-      if (!ok && Date.now() - fullWarned > 10 * U.MIN) { fullWarned = Date.now(); emit("MEMORY", SEV.WARN, "BROWSER STORAGE FULL // NOT EVERYTHING IS SAVED // SEE /memory"); }
+      if (!ok && Date.now() - fullWarned > 10 * U.MIN) { fullWarned = Date.now(); emit("MEMORY", SEV.WARN, "BROWSER STORAGE FULL // NOT EVERYTHING IS SAVED // SEE /memory"); setTimeout(() => { if (!terminalReady) return; const l = []; try { for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i); l.push([n.replace("machine.", "").toUpperCase(), localStorage.getItem(n).length]); } } catch {} print(`MY MEMORY IS FULL // YOUR LAST CHANGE IS NOT SAVED AND IS GONE AFTER A RESTART // BIGGEST: ${l.sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => `${x[0]} ${Math.round(x[1] / 1024)} KB`).join(", ")}`, "err"); }, 0); }
       for (const f of UI.onStored) try { f(k, ok); } catch (e) { console.error("CORE // stored", e); }
     },
     online() {
@@ -319,7 +321,7 @@
     const a = assessOf(p.id);
     if (!a) return "";
     const n = N.forPid(S.numbers, p.id), prof = profileOf(p.id), now = Date.now();
-    const devs = EV.query(S.events, { cats: ["ANOMALY"], pid: p.id, from: now - 7 * U.DAY, limit: 5 });
+    const who = currentRole(), devs = EV.query(S.events, { cats: ["ANOMALY"], pid: p.id, from: now - 7 * U.DAY, limit: 5, hide: e => !visible(e, who) });
     const role = a.role === "NONE" ? "--" : `${a.role}${a.role === "UNDETERMINED" ? "" : ` ${Math.round((a.role === "VICTIM" ? a.pVictim : a.pPerp) * 100)}%`}`;
     return `<div class="sec core">
       <div class="lbl">THREAT ASSESSMENT:</div>

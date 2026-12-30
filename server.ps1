@@ -8,23 +8,27 @@ $snapDir = Join-Path $dataDir "snapshots"
 New-Item -ItemType Directory -Force $snapDir | Out-Null
 $root = $PSScriptRoot
 . (Join-Path $root "signal.ps1")
+. (Join-Path $root "public.ps1")   # feature 131: openbare camera's in de buurt
+. (Join-Path $root "push.ps1")     # feature 153: versleuteld bericht naar de telefoon doorgeven
+. (Join-Path $root "pcuse.ps1")    # feature 46: pc-gebruik terwijl The Machine uit stond (Windows-logboek)
 $mime = @{
   ".html" = "text/html; charset=utf-8"; ".js" = "application/javascript"; ".css" = "text/css"
   ".json" = "application/json"; ".bin" = "application/octet-stream"; ".png" = "image/png"
   ".ico" = "image/x-icon"; ".svg" = "image/svg+xml"
   ".mjs" = "application/javascript"; ".wasm" = "application/wasm"; ".onnx" = "application/octet-stream"
+  ".webmanifest" = "application/manifest+json"
 }
 
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$port/")
 try { $listener.Start() } catch {
-  Write-Host "Kan poort $port niet openen. Draait The Machine al in een ander venster?" -ForegroundColor Red
-  Read-Host "Druk op Enter om te sluiten"; exit
+  Write-Host "Cannot open port $port. Is The Machine already running in another window?" -ForegroundColor Red
+  Read-Host "Press Enter to close"; exit
 }
 
 Write-Host ""
-Write-Host "  THE MACHINE // ONLINE op http://localhost:$port/" -ForegroundColor Green
-Write-Host "  Sluit dit venster om te stoppen." -ForegroundColor DarkGray
+Write-Host "  THE MACHINE // ONLINE at http://localhost:$port/" -ForegroundColor Green
+Write-Host "  Close this window to stop." -ForegroundColor DarkGray
 if (-not $NoBrowser) {
   # Fullscreen openen (zoals F11): Chrome of Edge met --start-fullscreen, standaardbrowser heeft voorrang als dat er een van is
   $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
@@ -105,6 +109,11 @@ while ($listener.IsListening) {
   $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath.TrimStart("/"))
   if ($path -eq "") { $path = "index.html" }
   $res = $ctx.Response
+  # "cross-origin isolated": dan mag onnxruntime (YOLOX, stem-ID, wapenmodel) meerdere cpu-kernen gebruiken.
+  # credentialless (niet require-corp): plaatjes en lettertypen van andere sites blijven werken, alleen zonder cookies.
+  $res.Headers["Cross-Origin-Opener-Policy"] = "same-origin"
+  # Firefox laat de speler van Windy dan niet toe. Staan de openbare camera's aan, dan vraagt ui/nearby.js met dit cookie om het daar uit te laten (kost wat snelheid).
+  if (-not ("$($req.Headers["User-Agent"])" -match "Firefox/" -and "$($req.Headers["Cookie"])" -match "(^|;\s*)machine_frames=1(;|$)")) { $res.Headers["Cross-Origin-Embedder-Policy"] = "credentialless" }
   # /exit en /reboot (wie het mag = ADMIN, dat controleert index.html). Een andere website kan de X-Machine-header niet meesturen.
   if ($req.HttpMethod -eq "POST" -and ($path -eq "system/exit" -or $path -eq "system/reboot")) {
     $origin = $req.Headers["Origin"]
@@ -119,6 +128,41 @@ while ($listener.IsListening) {
     $origin = $req.Headers["Origin"]
     $ok = $req.Headers["X-Machine"] -eq "1" -and (-not $origin -or $origin -eq "http://localhost:$port")
     $res.StatusCode = if (-not $ok) { 403 } elseif (Send-MachineKeys @(0x7A)) { 200 } else { 409 }
+    $res.Close(); continue
+  }
+  # pc-gebruik terwijl The Machine uit stond (pcuse.ps1): wat het Windows-logboek zegt tussen from en to (ms)
+  if ($req.HttpMethod -eq "GET" -and $path -eq "system/pcuse") {
+    $origin = $req.Headers["Origin"]
+    $ok = $req.Headers["X-Machine"] -eq "1" -and (-not $origin -or $origin -eq "http://localhost:$port")
+    $res.StatusCode = 403; $body = '{"error":"header"}'
+    if ($ok) {
+      try { $r = Get-PcUseEvents ([double]$req.QueryString["from"]) ([double]$req.QueryString["to"]); $body = ConvertTo-Json $r -Depth 4 -Compress; $res.StatusCode = 200 }
+      catch { $res.StatusCode = 500; $body = '{"error":"read"}' }
+    }
+    $bytes = [Text.Encoding]::UTF8.GetBytes($body); $res.ContentType = "application/json"
+    $res.OutputStream.Write($bytes, 0, $bytes.Length); $res.Close(); continue
+  }
+  # bericht naar de telefoon (push.ps1): alleen voor onze eigen pagina
+  if ($req.HttpMethod -eq "POST" -and $path -eq "push/send") {
+    $origin = $req.Headers["Origin"]
+    $ok = $req.Headers["X-Machine"] -eq "1" -and (-not $origin -or $origin -eq "http://localhost:$port")
+    try {
+      $a = if ($ok) { Invoke-Push ((New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()) } else { @{ status = 403; body = '{"error":"header"}' } }
+      $bytes = [Text.Encoding]::UTF8.GetBytes($a.body); $res.StatusCode = $a.status; $res.ContentType = "application/json"; $res.ContentLength64 = $bytes.Length
+      $res.OutputStream.Write($bytes, 0, $bytes.Length)
+    } catch { try { $res.StatusCode = 500 } catch {} }
+    $res.Close(); continue
+  }
+  # openbare camera's (public.ps1): alleen voor onze eigen pagina
+  if ($req.HttpMethod -eq "GET" -and $path -like "public/*") {
+    $origin = $req.Headers["Origin"]
+    $ok = $req.Headers["X-Machine"] -eq "1" -and (-not $origin -or $origin -eq "http://localhost:$port")
+    try {
+      $a = if ($ok) { Invoke-Public $path $req.QueryString ([string]$req.Headers["X-Windy-Key"]) } else { @{ status = 403; type = "text/plain"; bytes = [byte[]]@() } }
+      $res.StatusCode = $a.status; $res.ContentType = $a.type; $res.Headers["Cache-Control"] = "no-store"; $res.Headers["X-Content-Type-Options"] = "nosniff"
+      $res.ContentLength64 = $a.bytes.Length
+      if ($a.bytes.Length) { $res.OutputStream.Write($a.bytes, 0, $a.bytes.Length) }
+    } catch { try { $res.StatusCode = 500 } catch {} }
     $res.Close(); continue
   }
   # geheugenkern: de pagina bewaart haar geheugen ook op schijf (data\state.json) en maakt momentopnamen (data\snapshots)
@@ -180,7 +224,9 @@ while ($listener.IsListening) {
   try {
     $body = ""
     if ($req.HasEntityBody) { $body = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() }
-    $sig = Invoke-Signal $req.HttpMethod $path $req.QueryString $body $true
+    # de lijn naar de telefoon (feature 153) is alleen voor onze eigen pagina: een andere website kan de X-Machine-header niet meesturen
+    $mine = ($path -ne "signal/ups" -and $path -ne "signal/down") -or $req.Headers["X-Machine"] -eq "1"
+    $sig = Invoke-Signal $req.HttpMethod $path $req.QueryString $body $mine
     if ($sig) {
       $bytes = [Text.Encoding]::UTF8.GetBytes($sig.body)
       $res.StatusCode = $sig.status; $res.ContentType = $sig.type
@@ -196,7 +242,8 @@ while ($listener.IsListening) {
     $ext = [IO.Path]::GetExtension($file).ToLower()
     $res.ContentType = if ($mime.ContainsKey($ext)) { $mime[$ext] } else { "application/octet-stream" }
     $res.ContentLength64 = $bytes.Length
-    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+    # HEAD (/systemcheck) vraagt alleen of het bestand er is: dan mag er geen inhoud mee, anders staat er een rode fout in dit venster
+    if ($req.HttpMethod -ne "HEAD") { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
   } else {
     $res.StatusCode = 404
   }

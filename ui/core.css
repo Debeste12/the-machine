@@ -1,4 +1,4 @@
-/* THE MACHINE // CORE: opmaak van de denklaag (ANALYSIS FEED, nummers, OVERVIEW, dossier-analyse, simulatie) */
+/* THE MACHINE // CORE: opmaak van de denklaag (ANALYSIS FEED, nummers, OVERVIEW, dossier-analyse) */
 
 /* ---------- ANALYSIS FEED: lopende regels linksonder op het beeld ---------- */
 #afeed { position: absolute; left: 20px; bottom: 96px; z-index: 6; width: min(560px, 46%); pointer-events: none;
@@ -29,10 +29,6 @@ body[data-mode="STANDBY"] #afeed { display: none; }
 #numCard .who { font-size: 14px; padding: 0 16px 4px; }
 #numCard .meta { font-size: 11px; color: var(--grey); padding: 0 16px 10px; }
 
-/* ---------- simulatie-banner ---------- */
-#demoTag { display: none; top: 44px; left: 340px; padding: 1px 10px; background: var(--blue); color: #fff; font-size: 11px; white-space: nowrap; z-index: 6; }
-body.demo #demoTag { display: block; }
-body.demo #console .chead { background: #cfe0ff; }
 
 /* ---------- dossier: dreigingsanalyse en leefpatroon ---------- */
 #dossier .core .row .v { color: var(--white); }
@@ -123,3 +119,9 @@ body.demo #console .chead { background: #cfe0ff; }
 #inHint span.on { color: #000; background: var(--green); padding: 0 4px; }
 #inHint .k { margin-left: auto; border: 1px solid var(--green-dim); padding: 0 4px; font-size: 9px; opacity: .7; }
 #inHint .more { opacity: .6; }
+/* aanvullen, aanklikbare commando's en GRANTED op de regel zelf */
+#inHint span[data-i] { cursor: pointer; } #inHint span[data-i]:hover { color: var(--green); }
+#inHint .ho { color: var(--yellow); text-transform: none; }
+#out a.cmd, #spyBox a.cmd { color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--green-dim); text-underline-offset: 3px; }
+#out a.cmd:hover, #spyBox a.cmd:hover { color: var(--yellow); }
+#out .line.user > .ok { color: var(--green-dim); font-size: .8em; letter-spacing: .1em; }

@@ -1,5 +1,5 @@
 // THE MACHINE // CORE: hulp bij het werken met The Machine.
-// - terminal: commandogeschiedenis, aanvullen met Tab en "bedoelde je ...?" bij een tikfout;
+// - terminal: commandogeschiedenis en "bedoelde je ...?" bij een tikfout;
 // - verwachting: wie is er op dit uur meestal (uit de leefpatronen) en is die er nu ook;
 // - terugblik: wat is er gebeurd terwijl je weg was;
 // - volglijst: van wie wil je een melding zodra die in beeld komt.
@@ -21,11 +21,13 @@
     return out.slice(-(max || HIST_MAX));
   }
   // bladeren: pos = null (nieuwe regel) of index; dir -1 = ouder, +1 = nieuwer -> { pos, text } (text null = terug naar wat je typte)
-  function browse(list, pos, dir) {
-    const n = (list || []).length;
+  // start = wat je al getypt had: dan alleen regels die zo beginnen
+  function browse(list, pos, dir, start) {
+    const n = (list || []).length, q = String(start || "").toLowerCase();
     if (!n) return { pos: null, text: null };
     let p = pos == null ? n : pos;
     p += dir;
+    if (q) { while (p >= 0 && p < n && !(list[p].toLowerCase().startsWith(q) && list[p].toLowerCase() !== q)) p += dir; if (p < 0) return pos == null ? { pos: null, text: null } : { pos, text: list[pos] }; }
     if (p >= n) return { pos: null, text: null };
     if (p < 0) p = 0;
     return { pos: p, text: list[p] };
@@ -51,25 +53,6 @@
     }
     return out.sort((x, y) => x.d - y.d || Math.abs(x.k.length - c.length) - Math.abs(y.k.length - c.length) || (x.k < y.k ? -1 : 1)).slice(0, 3).map(x => x.k);
   }
-  // Tab: mogelijke aanvullingen voor wat er nu staat -> { list: [hele regels], common: langste gezamenlijke begin }
-  // ctx: { commands: ["/tag", ...], names: ["viktor", ...], words: { "/mode": ["monitoring", ...] } }
-  function complete(text, ctx) {
-    const s = String(text || ""), cmds = [...new Set(ctx.commands || [])].sort();
-    let list = [];
-    if (!s.startsWith("/")) return { list, common: s };
-    const sp = s.indexOf(" ");
-    if (sp < 0) list = cmds.filter(c => c.startsWith(s.toLowerCase())).map(c => c + " ");
-    else {
-      const head = s.slice(0, s.lastIndexOf(" ") + 1), last = s.slice(head.length).toLowerCase(), cmd = s.slice(0, sp).toLowerCase();
-      const first = head.trim() === s.slice(0, sp);     // we staan op het eerste argument
-      const opts = first && ctx.words && ctx.words[cmd] ? ctx.words[cmd] : [];
-      const pool = [...opts, ...(ctx.names || [])];
-      list = [...new Set(pool.filter(w => w.toLowerCase().startsWith(last) && w.toLowerCase() !== last))].sort().map(w => head + w);
-    }
-    let common = list[0] || s;
-    for (const l of list) { let i = 0; while (i < common.length && i < l.length && common[i].toLowerCase() === l[i].toLowerCase()) i++; common = common.slice(0, i); }
-    return { list, common: list.length ? common : s };
-  }
 
   /* ---------- verwachting ---------- */
   // Wie is er op dit uur van de dag meestal? Op minstens `min` (60%) van de dagen dat we hem zagen, bij minstens 5 dagen geschiedenis.
@@ -92,12 +75,12 @@
   const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const hm = ts => { const d = new Date(ts); return `${U.pad2(d.getHours())}:${U.pad2(d.getMinutes())}`; };
   const span = ms => ms < U.HOUR ? `${Math.max(1, Math.round(ms / U.MIN))} MIN` : ms < U.DAY ? `${Math.floor(ms / U.HOUR)} H ${U.pad2(Math.round(ms % U.HOUR / U.MIN))} MIN` : `${Math.floor(ms / U.DAY)} D ${Math.floor(ms % U.DAY / U.HOUR)} H`;
-  // w: { people, sightings, events, unknowns, numbers, up }  -> { lines, quiet }
+  // w: { people, sightings, events, unknowns, numbers, up }  -> { lines, own, quiet }
   function recap(w, from, to, opts) {
     const name = opts && opts.name || (p => p.type === "ADMIN" ? "ADMIN" : String(p.name).toUpperCase());
     const ok = new Map((w.people || []).map(p => [p.id, p])), self = opts && opts.self;
     const long = to - from > 20 * U.HOUR, at = ts => (long ? DAYS[new Date(ts).getDay()] + " " : "") + hm(ts);   // langer dan een dag: de dag erbij
-    const lines = [`WHILE YOU WERE AWAY // ${span(to - from)} // ${at(from)} - ${at(to)}`];
+    const own = [], lines = [`WHILE YOU WERE AWAY // ${span(to - from)} // ${at(from)} - ${at(to)}`];      // own: welke regels alleen voor de ADMIN zijn
     let watched = 0, total = 0;
     for (let t = from; t <= to; t += U.HOUR) { total++; if (!w.up || P.upAt(w.up, t)) watched++; }
     if (w.up && watched < total) lines.push(watched ? `  WATCHING ${watched} OF ${total} HOURS // NO RECORD OF THE REST` : "  SYSTEM WAS OFFLINE // NO RECORD");
@@ -108,10 +91,11 @@
     lines.push(`  SUBJECTS ${seen.size} KNOWN, ${unk} UNKNOWN // ${alerts.length} ALERT${alerts.length === 1 ? "" : "S"}, ${warns.length} WARNING${warns.length === 1 ? "" : "S"}`);
     for (const [pid, x] of [...seen].sort((a, b) => a[1].first - b[1].first).slice(0, 6)) lines.push(`  ${at(x.first)}  ${name(ok.get(pid))} // ${ok.get(pid).type} @ ${[...x.cams].slice(0, 2).join(", ")}${x.n > 1 ? ` (${x.n}X)` : ""}`);
     if (seen.size > 6) lines.push(`  ... AND ${seen.size - 6} MORE`);
-    for (const e of alerts.concat(warns).sort((a, b) => a.ts - b.ts).slice(-6)) lines.push(`  ${at(e.ts)}  ${e.cat} // ${e.text}`);
+    const told = e => e.cat === "SUBJECT" && e.kind === "ARRIVAL" && seen.has(e.pid) && Math.abs(seen.get(e.pid).first - e.ts) < U.MIN;      // die staat hierboven al
+    for (const e of alerts.concat(warns).filter(e => !told(e)).sort((a, b) => a.ts - b.ts).slice(-6)) { if (!C.events.open(e, "")) own.push(lines.length); lines.push(`  ${at(e.ts)}  ${e.cat} // ${e.text}`); }
     const quiet = !seen.size && !unk && !alerts.length && !warns.length;
     if (quiet) lines.push("  NOTHING TO REPORT.");
-    return { lines, quiet, known: seen.size, unknown: unk, alerts: alerts.length, warnings: warns.length };
+    return { lines, own, quiet, known: seen.size, unknown: unk, alerts: alerts.length, warnings: warns.length };
   }
 
   /* ---------- volglijst ---------- */
@@ -129,6 +113,6 @@
     return { ids };
   }
 
-  C.assist = { HIST_MAX, remember, browse, distance, suggest, complete, expected, recap, span, watchToggle, watched, watchSanitize };
+  C.assist = { HIST_MAX, remember, browse, distance, suggest, expected, recap, span, watchToggle, watched, watchSanitize };
   if (typeof module !== "undefined" && module.exports) module.exports = C;
 })(typeof globalThis !== "undefined" ? globalThis : self);

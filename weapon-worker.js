@@ -6,9 +6,10 @@ const PARTS = ["models/weapon_part_00", "models/weapon_part_01"];
 const SIZE = 640, NMS = 0.5;
 let net = null;
 
-async function load() {
+async function load(threads) {
   ort.env.wasm.wasmPaths = new URL("lib/ort/", self.location.href).href;
-  ort.env.wasm.numThreads = 1;
+  // meerdere kernen alleen als de pagina cross-origin isolated is (COOP/COEP van server.ps1), anders 1
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, threads || 1) : 1;
   ort.env.wasm.proxy = false;
   const bufs = await Promise.all(PARTS.map(async p => {
     const r = await fetch(p);
@@ -47,7 +48,7 @@ async function detect(input, min) {
 self.onmessage = async e => {
   const m = e.data;
   try {
-    if (m.load) { await load(); self.postMessage({ ready: true }); return; }
+    if (m.load) { await load(m.threads); self.postMessage({ ready: true }); return; }
     const t0 = performance.now();
     const dets = await detect(m.input, m.min);
     self.postMessage({ id: m.id, dets, ms: performance.now() - t0 });

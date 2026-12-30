@@ -8,8 +8,8 @@
   const U = C.util;
   const FORMAT = "the-machine-memory", VERSION = 1;
   const KEEP = { eventDays: 30, alertDays: 180, unknownDays: 14, histDays: 7, uptimeDays: 60, dailySnapshots: 7 };
-  // sleutels die nooit in een back-up horen: het sudo-wachtwoord en alles van de demo
-  const skipKey = k => k === "machine.sudo" || k.indexOf("machine.sim.") === 0 || k === "machine.autostart" || k.indexOf("machine.") !== 0;
+  // sleutels die nooit in een back-up horen: het sudo-wachtwoord en alles van de nep-Machine
+  const skipKey = k => k === "machine.sudo" || k.indexOf("machine.sim.") === 0 || k === "machine.autostart" || k === "machine.duress" || k.indexOf("machine.") !== 0;
 
   // st = { events, unknowns, hist, uptime }; geeft nieuwe lijsten terug plus wat er is weggehaald
   function prune(st, now, keep) {
@@ -21,8 +21,10 @@
     for (const k of Object.keys(st.uptime || {})) if (k.slice(0, 10) >= minDay) uptime[k] = st.uptime[k];
     const removed = { events: (st.events || []).length - events.length, unknowns: (st.unknowns || []).length - unknowns.length,
                       hist: (st.hist || []).length - hist.length, uptime: Object.keys(st.uptime || {}).length - Object.keys(uptime).length };
+    const kept = new Set(events);
+    const gone = (st.events || []).filter(e => !kept.has(e));   // voor het zegel (core/ledger.js)
     removed.total = removed.events + removed.unknowns + removed.hist + removed.uptime;
-    return { events, unknowns, hist, uptime, removed };
+    return { events, unknowns, hist, uptime, removed, gone };
   }
 
   // keys = { "machine.people": "<json-tekst>", ... } zoals in localStorage
@@ -39,6 +41,7 @@
   // controleert een back-up; geeft de sleutels terug of gooit een fout met een duidelijke reden
   function unpack(obj) {
     if (!obj || typeof obj !== "object" || obj.format !== FORMAT) throw new Error("NOT A MACHINE MEMORY FILE");
+    if (obj.sealed) throw new Error("MEMORY FILE IS LOCKED WITH YOUR PASSWORD");
     if (obj.version > VERSION) throw new Error("MEMORY FILE IS FROM A NEWER VERSION");
     if (!obj.keys || typeof obj.keys !== "object") throw new Error("MEMORY FILE IS EMPTY");
     const keys = {};

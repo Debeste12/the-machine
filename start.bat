@@ -3,7 +3,10 @@ title THE MACHINE
 rem eerste keer: installeert zelf wat niet in Git staat (whisper.cpp + spraakmodel, Ollama + gemma3:12b); daarna alleen een snelle controle
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1"
 rem spraakherkenning (whisper.cpp op de GPU), in een eigen geminimaliseerd venster
-if exist "%~dp0whisper\bin\Release\whisper-server.exe" start "THE MACHINE // VOICE" /min "%~dp0whisper\bin\Release\whisper-server.exe" -m "%~dp0whisper\ggml-small.bin" --host 127.0.0.1 --port 8178 -l en -bs 5
+rem zonder NVIDIA-kaart rekent whisper op de cpu: dan beam size 1 (veel sneller, iets minder nauwkeurig) in plaats van 5
+set "WHISPER_BS=5"
+where nvidia-smi >nul 2>nul || set "WHISPER_BS=1"
+if exist "%~dp0whisper\bin\Release\whisper-server.exe" start "THE MACHINE // VOICE" /min "%~dp0whisper\bin\Release\whisper-server.exe" -m "%~dp0whisper\ggml-small.bin" --host 127.0.0.1 --port 8178 -l en -bs %WHISPER_BS%
 rem extra camera's (telefoon via https), in een eigen geminimaliseerd venster
 start "THE MACHINE // CAMERAS" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0camserver.ps1"
 rem Cloudflare-tunnel: officieel https-adres voor de telefooncamera (thuis en buitenshuis); /cams toont het adres
